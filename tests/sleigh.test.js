@@ -6,7 +6,7 @@ import { createSleighParts } from '../models/sleigh.js';
 import { createSleighAssembly } from '../sleigh-assembly.js';
 import { createSleighIntro } from '../sleigh-intro.js';
 import { randomSleighCachePoint, sleighGuardPosts, spacedGuardPosts } from '../sleigh-search.js';
-import { arenaBalance, placeArenaPatrols } from '../arena-layout.js';
+import { arenaBalance, OPENING_GOOSE_RADIUS, placeArenaPatrols, placeOpeningGeese } from '../arena-layout.js';
 import { maps } from '../maps/index.js';
 import { createGameCamera } from '../world/game-camera.js';
 
@@ -68,24 +68,37 @@ test('each arena fills separate guard posts and distributes patrols away from th
       const player = world.spawn;
       const strength = index + 1;
       const balance = arenaBalance(district, strength);
-      for (const [width, height] of [[1440, 750], [390, 840]]) {
+      for (const [width, height] of [[1440, 750], [674, 775], [390, 840], [844, 390]]) {
         const view = createGameCamera();
         view.resize(width, height, width < height);
         view.frameArena(player.x, player.z, 0, { instant: true });
         for (let attempt = 0; attempt < 4; attempt++) {
           world.reset();
-          const cache = randomSleighCachePoint(world, player, .85, view.camera, balance.guards);
+          const fromSpawn = point => Math.hypot(point.x - player.x, point.z - player.z);
+          const guardFits = point => fromSpawn(point) > OPENING_GOOSE_RADIUS + 1;
+          const cache = randomSleighCachePoint(world, player, .85, view.camera, balance.guards, guardFits);
           assert.ok(cache, district.id);
-          const posts = spacedGuardPosts(world, cache, balance.guards);
+          const posts = spacedGuardPosts(world, cache, balance.guards, guardFits);
+          const opening = placeOpeningGeese(world, player, view.camera, balance.openingGeese);
+          assert.equal(opening.length, [2, 3, 4, 5][index], district.id);
+          for (const point of opening) {
+            assert.ok(fromSpawn(point) < OPENING_GOOSE_RADIUS);
+            assert.ok(world.pickupPoint(point, .75));
+            const target = new THREE.Vector3(point.x, .55, point.z);
+            assert.ok(world.lineClear3D(view.camera.position, target, .2, { allowOutsideOrigin: true }));
+            const ndc = target.project(view.camera);
+            assert.ok(Math.abs(ndc.x) < .9 && Math.abs(ndc.y) < .9);
+          }
           assert.equal(posts.length, [4, 5, 6, 6][index], district.id);
           for (const [i, post] of posts.entries()) {
             assert.ok(world.canStandAt(post.x, post.z, .75));
             for (const other of posts.slice(0, i)) assert.ok(Math.hypot(post.x - other.x, post.z - other.z) >= 2.6);
           }
           const away = (point, from, radius) => Math.hypot(point.x - from.x, point.z - from.z) > radius;
-          const patrols = placeArenaPatrols(world, balance.patrols, player, cache, posts, 8.2);
+          const patrols = placeArenaPatrols(world, balance.patrols - opening.length, player, cache, [...posts, ...opening], 8.2);
           assert.ok(patrols.some((point, i) => patrols.slice(i + 1).some(other => !away(point, other, 3))));
-          assert.equal(patrols.length, balance.patrols, district.id);
+          assert.equal(patrols.length + opening.length, balance.patrols, district.id);
+          assert.ok([...posts, ...patrols].every(guardFits));
           for (const [i, point] of patrols.entries()) {
             assert.ok(world.canStandAt(point.x, point.z, .75));
             for (const other of patrols.slice(0, i)) assert.ok(away(point, other, 2.2));

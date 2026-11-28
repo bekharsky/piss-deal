@@ -184,14 +184,14 @@ test('the higher arena view frames the hero and the street beyond', () => {
   }
 });
 
-test('mobile framing reserves space below the hero in portrait and landscape, including braking and boosting', () => {
-  for (const [width, height, touch] of [[320, 780, true], [390, 844, true], [844, 390, true], [596, 780, false]]) {
+test('runner framing puts the hero low while reserving room for the controls at every pace', () => {
+  for (const [width, height, touch] of [[320, 780, true], [390, 844, true], [844, 390, true], [596, 780, false], [1280, 720, false]]) {
     const rig = createGameCamera(); rig.resize(width, height, touch); rig.frame(0, 0, 0, true);
     for (const pace of [0, -1, 1, 0]) {
       for (let i = 0; i < 180; i++) rig.frameRunner(pace, 1 / 60);
       const projection = heroProjection(rig.camera, { x: 0, z: 0 });
       const feet = (1 - projection.footY) / 2;
-      assert.ok(Math.abs(feet - .72) < 1e-10, 'The lower 28% stays available around the touch controls');
+      assert.ok(Math.abs(feet - (width === 1280 ? .895 : .81)) < 1e-10, 'Keep the hero low while the lens changes');
       assert.ok(feet - projection.height / 2 > .4, 'The entire hero remains below the HUD');
     }
   }

@@ -134,7 +134,7 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
     const room = busy ? Infinity : distanceBeforeWarning * (1 + CAMEO_JOG_SPEED / boostSpeed);
     const closingSpeed = approachSpeed + CAMEO_JOG_SPEED;
     const minimumLead = (boostSpeed + CAMEO_JOG_SPEED) * 2.2;
-    const lead = Math.min(room, length - state.distance - 1, Math.max(minimumLead, closingSpeed * 3.4));
+    const lead = Math.min(room, length - state.distance - 1, Math.max(minimumLead, busy ? 55 : 0, closingSpeed * 3.4));
     if (lead < minimumLead) return false;
     let progress = state.distance + lead;
     // A jogger placed on a crossing line cannot yield before the first scooter.
@@ -188,7 +188,11 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
     const speed = tram ? 7.5 : roadworks ? 0 : goose ? 3.35 : encounter.riderSpeed;
     // Reserve arrival times, not world-space spacing: parked roadworks and
     // oncoming riders must not converge into an unavoidable three-lane wall.
-    let arrival = encounter.lead;
+    // Campaign rows enter in the distance, including parked obstacles while
+    // braking. Use the same reservation checks for the longer planning window.
+    const closingSpeed = state.speed + speed;
+    const minPreview = busy ? (roadworks || goose ? 54 : 66) / closingSpeed : 0;
+    let arrival = Math.max(encounter.lead, minPreview);
     const minSpeed = Math.min(speedLimit, startSpeed + state.elapsed * acceleration) * RUNNER_BRAKE;
     const spacingSpeed = Math.min(speedLimit, startSpeed + (state.elapsed + 5) * acceleration) * RUNNER_BOOST;
     const groupDepth = tram ? PROFILES.tram.depth : roadworks ? Math.max(...roadworkKinds.map(kind => trafficProfile(kind).depth)) : goose ? PROFILES.goose.depth : PROFILES.bike.depth;
@@ -201,7 +205,7 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
       const requiredGap = gap + depth + groupDepth + relativeSpeed * clearTime + .7 * (spacingSpeed + speed);
       arrival = Math.max(arrival, requiredGap / (state.speed + speed));
     }
-    if (arrival > 5 || state.traffic.length + 2 > TRAFFIC_CAPACITY) return;
+    if (arrival > Math.max(5, minPreview + 1.5) || state.traffic.length + 2 > TRAFFIC_CAPACITY) return;
     const guest = state.traffic.find(agent => isCameo(agent.kind) && !agent.passed);
     const guestTargetX = guest?.panicSide === undefined
       ? guest?.jogX ?? guest?.x

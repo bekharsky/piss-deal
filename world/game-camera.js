@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 
-const RUNNER_VIEW = { height: 12, distance: 15, pitch: Math.atan2(8, 24) };
-const MENU_VIEW = { ...RUNNER_VIEW, heroAnchorY: .5 };
+const BASE_VIEW = { height: 12, distance: 15, pitch: Math.atan2(8, 24) };
+const RUNNER_VIEW = { ...BASE_VIEW, heroFootY: .895, mobileHeroFootY: .81 };
+const MENU_VIEW = { ...BASE_VIEW, heroAnchorY: .5 };
 const ARENA_VIEW = {
   height: 18, distance: 15, pitch: THREE.MathUtils.degToRad(35), lensScale: .86,
   heroAnchorY: .55, mobileHeroAnchorY: .5,
@@ -30,17 +31,18 @@ export function createGameCamera() {
   let openingProgress = 0;
   let baseFov = 56;
   let viewportWidth = 1, viewportHeight = 1, mobileFraming = false;
-  let currentView = RUNNER_VIEW;
+  let currentView = BASE_VIEW;
 
   function updateProjection() {
-    const { height, distance, pitch, heroAnchorY, mobileHeroAnchorY } = currentView;
-    if (heroAnchorY !== undefined || mobileFraming) {
+    const { height, distance, pitch, heroAnchorY, mobileHeroAnchorY, heroFootY, mobileHeroFootY } = currentView;
+    if (heroAnchorY !== undefined || heroFootY !== undefined || mobileFraming) {
       // Shift the lens to frame the hero without changing the viewing angle.
       const focusDrop = height - (heroAnchorY !== undefined ? ARENA_FOCUS_HEIGHT : 0);
       const viewY = -focusDrop * Math.cos(pitch) + distance * Math.sin(pitch);
       const depth = focusDrop * Math.sin(pitch) + distance * Math.cos(pitch);
       const screenY = .5 - viewY / (2 * depth * Math.tan(camera.fov * Math.PI / 360));
-      const anchorY = (mobileFraming ? mobileHeroAnchorY : undefined) ?? heroAnchorY ?? MOBILE_FOOT_Y;
+      const anchorY = (mobileFraming ? mobileHeroAnchorY ?? mobileHeroFootY : undefined)
+        ?? heroAnchorY ?? heroFootY ?? MOBILE_FOOT_Y;
       camera.setViewOffset(viewportWidth, viewportHeight, 0, (screenY - anchorY) * viewportHeight, viewportWidth, viewportHeight);
     } else if (camera.view?.enabled) camera.clearViewOffset();
     else camera.updateProjectionMatrix();
@@ -61,8 +63,9 @@ export function createGameCamera() {
     velocity.addScaledVector(correction, -rate).multiplyScalar(decay);
   }
 
-  function frame(x, z, dt, instant = false, pace = 0, view = RUNNER_VIEW, blending = false) {
+  function frame(x, z, dt, instant = false, pace = 0, view = BASE_VIEW, blending = false) {
     const framingChanged = currentView !== view;
+    const lensProfileChanged = currentView.lensScale !== view.lensScale;
     currentView = view;
     target.set(x, view.height, z + view.distance);
     if (instant) camera.position.copy(target);
@@ -73,7 +76,7 @@ export function createGameCamera() {
     // Follow achieved speed, not a key press. Braking closes the view slightly;
     // boosting opens the peripheral street without camera shake or blur.
     const fov = lensForView(baseFov, view) + Math.max(-1, Math.min(1, pace)) * (pace < 0 ? 8 : 12);
-    const nextFov = instant || framingChanged || blending ? fov : THREE.MathUtils.damp(camera.fov, fov, 6, dt);
+    const nextFov = instant || lensProfileChanged || blending ? fov : THREE.MathUtils.damp(camera.fov, fov, 6, dt);
     const lensChanged = Math.abs(nextFov - camera.fov) > .001;
     if (lensChanged) camera.fov = nextFov;
     if (instant || framingChanged || lensChanged || blending) updateProjection();
@@ -118,6 +121,6 @@ export function createGameCamera() {
     frame,
     frameArena,
     frameMenu(x, z) { frame(x, z, 0, true, 0, MENU_VIEW); },
-    frameRunner(pace, dt, instant = false) { frame(0, 0, dt, instant, pace); },
+    frameRunner(pace, dt, instant = false) { frame(0, 0, dt, instant, pace, RUNNER_VIEW); },
   };
 }

@@ -100,6 +100,31 @@ test('two-lane tram and cross-scooter traffic leaves a complete safe route acros
   assert.deepEqual([...courseKinds].sort(), ['barrier', 'bike', 'cone', 'goose', 'scooter', 'tram']);
 });
 
+test('both campaign runners create ordinary traffic and roadworks in the distance', () => {
+  for (const definition of [baanaMap, aleksanterinkatuMap]) {
+    const kinds = new Set();
+    for (const seed of [1, 42, 819, 17, 113]) {
+      const run = createRunnerRun({ ...definition.runner, random: seeded(seed) });
+      const seen = new Set();
+      while (!run.state.finished) {
+        steer(run);
+        run.update(1 / 60);
+        for (const agent of run.state.traffic) {
+          if (seen.has(agent.id)) continue;
+          seen.add(agent.id);
+          if (agent.crossing || isCameo(agent.kind)) continue;
+          const minimum = agent.speed === 0 || agent.kind === 'goose' ? 54 : 66;
+          assert.ok(agent.progress - run.state.distance >= minimum - 1, `${definition.id}: ${agent.kind}`);
+          kinds.add(agent.kind);
+        }
+      }
+    }
+    assert.ok(kinds.has('cone') || kinds.has('barrier'), definition.id);
+    assert.ok(kinds.has('goose'), definition.id);
+    if (definition.runner.tramChance) assert.ok(kinds.has('tram'));
+  }
+});
+
 test('both runners leave a safe path at full brake, boost and changing pace between crossings', () => {
   for (const definition of [baanaMap, aleksanterinkatuMap]) for (const fps of [15, 60]) for (const seed of [1, 42, 17, 113]) for (const mode of [-1, 1, 'vary']) {
     const run = createRunnerRun({ ...definition.runner, random: seeded(seed) });

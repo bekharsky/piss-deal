@@ -1,5 +1,5 @@
 import { balanceSpeech } from './speech-layout.js';
-import { arenaBalance, placeArenaPatrols, spreadArenaPoints } from './arena-layout.js';
+import { arenaBalance, OPENING_GOOSE_RADIUS, placeArenaPatrols, placeOpeningGeese, spreadArenaPoints } from './arena-layout.js';
 import { bindShareButtons } from './share.js';
 import * as THREE from 'three';
 import { createHero, animateHero, animateSkating, HERO_HEIGHT, HERO_BASE_HEIGHT } from './hero.js';
@@ -763,13 +763,16 @@ function enterDistrict({ index }) {
   } else {
     arenaEncounter = arenaBalance(district, arenaStrength);
     nextGooseArrival = arenaEncounter.firstArrival + Math.random() * 7;
-    const cache = randomSleighCachePoint(world, player, .85, camera, arenaEncounter.guards);
+    const guardFits = point => Math.hypot(point.x - player.x, point.z - player.z) > OPENING_GOOSE_RADIUS + 1;
+    const cache = randomSleighCachePoint(world, player, .85, camera, arenaEncounter.guards, guardFits);
     if (!cache) throw new Error(`Missing reachable sleigh part in ${district.id}`);
     sleighCache.place(cache, index);
-    const posts = spacedGuardPosts(world, cache, arenaEncounter.guards);
+    const posts = spacedGuardPosts(world, cache, arenaEncounter.guards, guardFits);
     for (const post of posts) makeEnemy(post, { guard: true });
     const range = getSprayRange();
-    const patrols = placeArenaPatrols(world, arenaEncounter.patrols, player, cache, posts, range);
+    const opening = placeOpeningGeese(world, player, camera, arenaEncounter.openingGeese);
+    for (const point of opening) makeEnemy(point);
+    const patrols = placeArenaPatrols(world, arenaEncounter.patrols - opening.length, player, cache, [...posts, ...opening], range);
     const leaders = openingHarbor ? 1 : Math.min(4, 1 + arenaStrength);
     const leaderSites = patrols.filter(point => Math.hypot(point.x - player.x, point.z - player.z) > range * 1.5 + .9);
     const leaderOffset = Math.floor(Math.random() * leaderSites.length);

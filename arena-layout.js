@@ -1,12 +1,15 @@
+import { Vector3 } from 'three';
+
 const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function arenaBalance(district, strength) {
   const area = (district.bounds.maxX - district.bounds.minX) * (district.bounds.maxZ - district.bounds.minZ);
-  const patrols = district.id === 'harbor' && strength === 1 ? 14
-    : Math.min(24, 13 + strength * 2 + Math.max(0, Math.round(area / 2500) - 3));
+  const patrols = district.id === 'harbor' && strength === 1 ? 19
+    : Math.min(29, 18 + strength * 2 + Math.max(0, Math.round(area / 2500) - 3));
   return {
     guards: Math.min(6, 3 + strength),
     patrols,
+    openingGeese: Math.min(5, 1 + strength),
     firstArrival: Math.max(29, 48 - (strength - 1) * 6),
     arrivalInterval: Math.max(22, 35 - (strength - 1) * 4),
   };
@@ -42,10 +45,45 @@ export function spreadArenaPoints(world, count, avoid, accept = () => true, clea
 }
 
 
+export const OPENING_GOOSE_RADIUS = 9;
+
+// The opening flock is composed in screen space. A point within walking
+// distance alone can still be behind a wall or outside a narrow viewport.
+export function placeOpeningGeese(world, player, camera, count) {
+  camera.updateMatrixWorld(true);
+  const projected = new Vector3();
+  const candidates = [];
+  const heading = Math.random() * Math.PI * 2;
+  for (const radius of [5.5, 6.8, 8.1, 4.4, 8.8, 3.4]) {
+    for (let i = 0; i < 48; i++) {
+      const angle = heading + i * Math.PI / 24;
+      const location = { x: player.x + Math.cos(angle) * radius, z: player.z + Math.sin(angle) * radius };
+      projected.set(location.x, .65, location.z).project(camera);
+      if (Math.abs(projected.x) > .82 || Math.abs(projected.y) > .83 || Math.abs(projected.z) >= 1) continue;
+      if (!world.pickupPoint(location, .75)
+        || !world.lineClear3D(camera.position, { ...location, y: .55 }, .2, { allowOutsideOrigin: true })) continue;
+      candidates.push({ location, x: projected.x, y: projected.y, weight: Math.random() });
+    }
+  }
+  const selected = [];
+  while (selected.length < count) {
+    let best, bestScore = -Infinity;
+    for (const candidate of candidates) {
+      if (selected.some(other => gap(candidate.location, other.location) < 1.95)) continue;
+      const screenGap = Math.min(1, ...selected.map(other => Math.hypot(candidate.x - other.x, candidate.y - other.y)));
+      const score = screenGap - Math.hypot(candidate.x, candidate.y) * .4 + candidate.weight * .08;
+      if (score > bestScore) { best = candidate; bestScore = score; }
+    }
+    if (!best) break;
+    selected.push(best);
+  }
+  return selected.map(point => point.location);
+}
+
 // Keep most patrols apart, with two or three small groups in open areas.
 export function placeArenaPatrols(world, count, player, cache, posts, noticeRange) {
   const avoid = [player, cache, ...posts];
-  const fits = point => gap(point, player) > noticeRange + .9 && gap(point, cache) > 8;
+  const fits = point => gap(point, player) > Math.max(OPENING_GOOSE_RADIUS + 1, noticeRange + .9) && gap(point, cache) > 8;
   const groupSizes = count >= 20 ? [3, 2, 2] : [3, 2];
   const extra = groupSizes.reduce((sum, size) => sum + size - 1, 0);
   const centres = spreadArenaPoints(world, count - extra, avoid, fits);

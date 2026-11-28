@@ -30,14 +30,14 @@ export function sleighGuardPosts(world, point) {
   return posts;
 }
 
-export function spacedGuardPosts(world, cache, count) {
+export function spacedGuardPosts(world, cache, count, fits = () => true) {
   const points = [];
   const candidates = [];
   for (const radius of [3.4, 4.7, 6, 7.4]) {
     for (let i = 0; i < 24; i++) {
       const angle = i * Math.PI / 12;
       const point = { x: cache.x + Math.cos(angle) * radius, z: cache.z + Math.sin(angle) * radius };
-      if (world.lineClear(cache.x, cache.z, point.x, point.z, .55) && world.pickupPoint(point, .75)) {
+      if (fits(point) && world.lineClear(cache.x, cache.z, point.x, point.z, .55) && world.pickupPoint(point, .75)) {
         candidates.push({ point, angle, radius });
       }
     }
@@ -59,7 +59,7 @@ export function spacedGuardPosts(world, cache, count) {
   return points;
 }
 
-export function randomSleighCachePoint(world, player, radius = .85, camera = null, guardCount = 0) {
+export function randomSleighCachePoint(world, player, radius = .85, camera = null, guardCount = 0, guardFits) {
   const [anchor] = world.pickupPoints('sleigh', radius);
   if (!anchor) return null;
   const candidates = [];
@@ -78,7 +78,7 @@ export function randomSleighCachePoint(world, player, radius = .85, camera = nul
   };
   const addCandidate = point => {
     if (!point || Math.hypot(point.x - player.x, point.z - player.z) < 8 || inStartingView(point)) return;
-    if (guardCount ? spacedGuardPosts(world, point, guardCount).length < guardCount
+    if (guardCount ? spacedGuardPosts(world, point, guardCount, guardFits).length < guardCount
       : sleighGuardPosts(world, point).length < 10) return;
     if (candidates.every(other => Math.hypot(other.x - point.x, other.z - point.z) > 2.4)) candidates.push(point);
   };
