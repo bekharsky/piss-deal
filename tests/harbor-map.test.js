@@ -82,6 +82,17 @@ test('tram pushes actors clear, blocks ground spray, and restores the crossing a
   assert.equal(across(), true);
 });
 
+test('the Duster is parked on the boulevard lane, clear of the tram and player approach', () => {
+  const { scene, city } = setup();
+  const duster = city.targets.find(target => target.kind === 'dacia-duster');
+  assert.ok(duster);
+  assert.ok(duster.collider.minZ > -5 + .94, 'The car stays outside the tram track collider');
+  assert.ok(duster.collider.minZ >= -9.7 && duster.collider.maxZ <= -.3, 'The whole car stays on the boulevard');
+  assert.equal(city.canStandAt(duster.x, duster.collider.minZ - .62, .55), true, 'The player can approach the parked car');
+  assert.equal(scene.getObjectByName('Helsinki tram').visible, false);
+  city.dispose();
+});
+
 test('West Harbor players can draw a pack of enemies onto the tracks for one tram pass', () => {
   const { city } = setup();
   const player = { x: 0, z: -6.3, radius: .6, hp: 5, invulnerable: 60, root: new THREE.Group() };
