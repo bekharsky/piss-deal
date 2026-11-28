@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 const conditions = {
+  celebration: { horizon: '#334967', sky: '#111d3d', cloud: '#54627c', sun: '#ffe0bd', fill: '#bfd8ff', bounce: '#6e627a', direct: 2.15, ambient: 1.65, shadow: .72, near: 45, far: 145 },
   clear: { horizon: '#d7dbcc', sky: '#5893ad', cloud: '#fff0d4', sun: '#ffe3b8', fill: '#c4e0ea', bounce: '#b58a76', direct: 2.7, ambient: 1.85, shadow: .83, near: 44, far: 134 },
   rain: { horizon: '#99b0b7', sky: '#40586d', cloud: '#738793', sun: '#d1e2f4', fill: '#ccdfec', bounce: '#967e79', direct: 1.05, ambient: 2.15, shadow: .45, near: 30, far: 100 },
   snow: { horizon: '#d4dfe2', sky: '#899bb8', cloud: '#eef0ec', sun: '#ffead7', fill: '#dae5ff', bounce: '#c8c8c2', direct: 1.45, ambient: 2.05, shadow: .55, near: 26, far: 104 },
@@ -167,7 +168,7 @@ export function createWeather(scene, fill, sun, { compact = false } = {}) {
     sun.color.set(look.sun); sun.intensity = look.direct; sun.shadow.intensity = look.shadow;
     fill.color.set(look.fill); fill.groundColor.set(look.bounce); fill.intensity = look.ambient;
     surfaceWeather.value.set(Number(kind === 'rain'), Number(kind === 'snow'));
-    field.visible = kind !== 'clear';
+    field.visible = kind === 'rain' || kind === 'snow';
     field.material.uniforms.snow.value = Number(kind === 'snow');
     field.material.uniforms.seconds.value = 0; travel.value = 0;
   }

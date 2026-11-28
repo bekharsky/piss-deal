@@ -38,6 +38,7 @@ import { createSeagulls } from './seagulls.js';
 import { aimingUp, createSprayAim } from './spray-aim.js';
 import { createSprayTutorial } from './spray-tutorial.js';
 import { createLeaderboard } from './leaderboard.js';
+import { createVictoryFlight } from './victory-flight.js';
 import { createVictoryConfetti } from './victory-confetti.js';
 import { calculateDistrictScore, districtPaceSeconds } from './campaign-score.js';
 import { mountHolidayScreens } from './screen-ui.js';
@@ -61,9 +62,7 @@ const gameShell = document.querySelector('.game-shell');
 preventGameZoom(document);
 const status = document.querySelector('#load-status');
 const startScreen = document.querySelector('#start-screen');
-const endScreen = document.querySelector('#end-screen');
 const leaderboardScreen = document.querySelector('#leaderboard-screen');
-const continueLeaderboardButton = document.querySelector('#continue-leaderboard');
 const leaderboardScore = document.querySelector('#leaderboard-score');
 const victoryConfetti = createVictoryConfetti(document.querySelector('#victory-confetti'));
 const startButton = document.querySelector('#start');
@@ -146,6 +145,7 @@ const soundButtons = document.querySelectorAll('[data-toggle-sound]');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const query = new URLSearchParams(window.location.search);
 const debugMaps = query.get('debug') === 'maps';
+const victoryPreview = import.meta.env.DEV && query.get('demo') === 'victory';
 const mouseSupported = window.matchMedia('(any-pointer: fine)').matches;
 const aimRay = new THREE.Raycaster();
 const aimScreen = new THREE.Vector2();
@@ -203,6 +203,7 @@ if (sleighParts.length !== maps.length) throw new Error('Each district needs one
 const sleighCache = createSleighCache(scene, world, sleighParts);
 const runnerReward = createRunnerFinishReward(scene, sleighParts);
 const sleighAssembly = createSleighAssembly(sleighParts, document.querySelector('#sleigh-assembly'));
+const victoryFlight = createVictoryFlight(scene, sleighParts);
 sleighSegments.replaceChildren(...sleighParts.map((_, index) => {
   const segment = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
   for (const [attribute, value] of Object.entries({ cx: 46, cy: 46, r: 41, pathLength: 100,
@@ -360,8 +361,6 @@ let nextArenaBonus = 0;
 let arenaBonusNumber = 0;
 const arenaBonusSites = [];
 const LATE_ARENA_BONUSES = ['battery', 'medkit', 'skates', 'battery', 'medkit', 'medkit'];
-let leaderboardRevealTimer = 0;
-const fireworkTimers = [];
 let geeseDefeated = 0;
 let healthLost = 0;
 let levelProgress = 0;
@@ -434,7 +433,7 @@ const runnerInput = bindRunnerInput({
 const transitionRenderer = createTransitionRenderer(renderer);
 const mapTransition = createMapTransition({ onSwap: enterDistrict, onFinish: finishMapTransition });
 
-function gameInterlude() { return intro !== null || mapTransition.active || sleighAssembly.active || runnerArrival > 0 || runnerCrash > 0; }
+function gameInterlude() { return intro !== null || mapTransition.active || sleighAssembly.active || victoryFlight.active || runnerArrival > 0 || runnerCrash > 0; }
 
 function finishMapTransition() {
   gameShell.classList.remove('map-changing');
@@ -587,6 +586,7 @@ async function loadModels() {
     prepareCameoSpeech(viewWidth);
     status.textContent = 'Preparing the graphics…';
     await sleighAssembly.prepare(renderer);
+    await victoryFlight.prepare(renderer);
     await prepareGraphics();
     // Keep one district ready ahead of the first pickup, while the loading
     // screen is still up. Leave the preview scene in place until Play.
@@ -604,6 +604,7 @@ async function loadModels() {
     for (const button of document.querySelectorAll('[data-debug-map]')) button.disabled = false;
     const initialButton = debugMaps ? startScreen.querySelector('[data-debug-map]') : startButton;
     if (!pauseDialog.open && [document.body, canvas].includes(document.activeElement)) initialButton.focus({ preventScroll: true });
+    if (victoryPreview) showVictoryPreview();
     window.dispatchEvent(new Event('game:ready'));
   } catch (error) {
     console.error('Could not load game models:', error);
@@ -950,6 +951,10 @@ function update(dt) {
     if (sleighAssembly.update(dt)) finishSleighAssembly();
     return;
   }
+  if (victoryFlight.visible) {
+    if (victoryFlight.update(dt)) showFinalLeaderboard();
+    return;
+  }
   if (mapTransition.active) { mapTransition.update(dt); return; }
   if (runnerArrival > 0) {
     runnerArrival = Math.max(0, runnerArrival - dt);
@@ -1280,7 +1285,6 @@ function startGame({ transition = false } = {}) {
   touchControls.setEnabled(!mapTransition.active);
   startScreen.classList.add('hidden');
   missionScreen.hidden = true;
-  endScreen.classList.add('hidden');
   leaderboardScreen.classList.add('hidden');
   keys.clear();
   canvas.focus({ preventScroll: true });
@@ -1300,7 +1304,6 @@ function restartDistrict(index = restartTargetIndex ?? levelIndex) {
   enterDistrict({ index });
   playing = true;
   touchControls.setEnabled(true);
-  endScreen.classList.add('hidden');
   leaderboardScreen.classList.add('hidden');
   keys.clear();
   canvas.focus({ preventScroll: true });
@@ -1332,37 +1335,47 @@ function clearArena() {
 }
 
 function stopVictoryCelebration() {
-  clearTimeout(leaderboardRevealTimer);
-  leaderboardRevealTimer = 0;
-  for (const timer of fireworkTimers) clearTimeout(timer);
-  fireworkTimers.length = 0;
+  victoryFlight.clear();
   victoryConfetti.clear();
-  endScreen.classList.remove('victory-screen');
+  gameShell.classList.remove('victory-flight');
+  leaderboardScreen.classList.remove('victory-result');
 }
 
-function startVictoryFireworks() {
-  const bounds = itinerary[levelIndex].bounds;
-  const colors = ['#ffd34e', '#f26b57', '#76d6a7', '#8daeff', '#f8e9c8', '#e97ce0', '#ffd34e', '#72d6df'];
-  const amount = reducedMotion.matches ? 3 : 12;
-  for (let index = 0; index < amount; index++) {
-    const timer = setTimeout(() => {
-      const x = THREE.MathUtils.clamp(player.x + (Math.random() - .5) * 22, bounds.minX + 3, bounds.maxX - 3);
-      const z = THREE.MathUtils.clamp(player.z + (Math.random() - .5) * 22, bounds.minZ + 3, bounds.maxZ - 3);
-      burst(x, 7 + Math.random() * 5, z, colors[index % colors.length], reducedMotion.matches ? 18 : 30, null, 2.15);
-    }, index * (reducedMotion.matches ? 600 : 470));
-    fireworkTimers.push(timer);
-  }
+function startVictoryDeparture() {
+  clearArena();
+  world.activate('senate-square');
+  world.reset();
+  weather.enter('celebration', world.root);
+  placePlayerAtSpawn();
+  syncLevelUI();
+  gameShell.classList.add('victory-flight');
+  victoryFlight.start(player, reducedMotion.matches);
 }
 
-function showFinalLeaderboard() {
-  clearTimeout(leaderboardRevealTimer);
-  leaderboardRevealTimer = 0;
-  victoryConfetti.clear();
-  endScreen.classList.add('hidden');
-  leaderboardScreen.classList.remove('hidden');
+function showVictoryPreview() {
+  stopVictoryCelebration();
+  leaderboardScreen.classList.add('hidden');
+  bankedScore = 1797;
+  foundParts = itinerary.length;
+  levelIndex = itinerary.length - 1;
+  updateSleighProgress();
+  updateScore();
+  startScreen.classList.add('hidden');
+  gameShell.classList.add('sleigh-assembling');
+  sleighAssembly.start(foundParts - 1, reducedMotion.matches);
+}
+
+function showFinalLeaderboard(title = 'HIGH SCORES') {
+  const heading = document.querySelector('#final-leaderboard-title');
+  heading.textContent = title;
   leaderboardScore.textContent = score.toLocaleString();
+  leaderboardScreen.classList.remove('hidden');
+  if (victoryFlight.visible) {
+    leaderboardScreen.classList.add('victory-result');
+    victoryConfetti.start(reducedMotion.matches);
+  }
   leaderboard.refresh();
-  document.querySelector('#final-leaderboard-title').focus({ preventScroll: true });
+  heading.focus({ preventScroll: true });
 }
 
 function endGame(won = false, { crashed = false } = {}) {
@@ -1377,34 +1390,17 @@ function endGame(won = false, { crashed = false } = {}) {
   player.tapTimer = 0;
   player.moveSpeed = 0;
   player.turnSpeed = 0;
-  leaderboardScreen.classList.add('hidden');
+  player.model.material.opacity = 1;
+  player.model.material.transparent = false;
   restartTargetIndex = won ? null : levelIndex;
-  restartButton.textContent = won ? 'RESTART GAME' : 'RESTART LEVEL';
+  restartButton.textContent = won ? (victoryPreview ? 'REPLAY FINALE' : 'RESTART GAME') : 'RESTART LEVEL';
   restartPenaltyLabel.textContent = `−${RESTART_PENALTY} SCORE`;
   restartPenaltyLabel.hidden = won;
   resetCampaignButton.hidden = won;
-  leaderboard.submit(score, levelIndex + 1);
-  if (won) {
-    endScreen.classList.remove('hidden');
-    endScreen.classList.add('victory-screen');
-    continueLeaderboardButton.focus({ preventScroll: true });
-    document.querySelector('#end-title').textContent = 'SLEIGH COMPLETE';
-    document.querySelector('#end-score').textContent = score.toLocaleString();
-    victoryConfetti.start(reducedMotion.matches);
-    startVictoryFireworks();
-    leaderboardRevealTimer = setTimeout(showFinalLeaderboard, 4200);
-  } else {
-    endScreen.classList.add('hidden');
-    endScreen.classList.remove('victory-screen');
-    leaderboardScreen.classList.remove('hidden');
-    document.querySelector('#final-leaderboard-title').textContent = crashed ? 'CRASHED' : 'WASTED';
-    leaderboardScore.textContent = score.toLocaleString();
-    leaderboard.refresh();
-    document.querySelector('#final-leaderboard-title').focus({ preventScroll: true });
-  }
-  player.model.material.opacity = 1;
-  player.model.material.transparent = false;
-  blip(won ? 1046 : 80, 0.25);
+  if (!victoryPreview) leaderboard.submit(score, levelIndex + 1);
+  if (won) startVictoryDeparture();
+  else showFinalLeaderboard(crashed ? 'CRASHED' : 'WASTED');
+  blip(won ? 1046 : 80, .25);
   keys.clear();
 }
 
@@ -1417,6 +1413,7 @@ function resize() {
   if (!playing && (!startScreen.classList.contains('hidden') || !missionScreen.hidden)) frameMenuPreview();
   prepareCameoSpeech(width);
   sleighAssembly.resize(width, height);
+  victoryFlight.resize(width, height, renderer.getPixelRatio());
   intro?.resize(width, height);
 }
 
@@ -1429,10 +1426,11 @@ function animate(now) {
   });
   if (!renderingReady) return;
   if (isRunner()) runnerSession.present();
-  if (!pauseDialog.open && !gameInterlude()) weather.update(dt, isRunner() ? runnerSession.state.distance : 0);
-  if (player.model && !sleighAssembly.active && !intro) world.updateVisibility(camera, player.root, HERO_HEIGHT, dt);
+  if (!pauseDialog.open && !gameInterlude() && !victoryFlight.visible) weather.update(dt, isRunner() ? runnerSession.state.distance : 0);
+  if (player.model && !sleighAssembly.active && !intro && !victoryFlight.visible) world.updateVisibility(camera, player.root, HERO_HEIGHT, dt);
   if (intro) intro.render(renderer);
   else if (sleighAssembly.active) sleighAssembly.render(renderer);
+  else if (victoryFlight.visible) renderer.render(scene, victoryFlight.camera);
   else if (mapTransition.active) {
     transitionRenderer.render(scene, camera, mapTransition.progress, reducedMotion.matches);
   } else renderer.render(scene, camera);
@@ -1566,9 +1564,9 @@ startOver.addEventListener('click', () => {
   pauseDialog.close();
   startGame({ transition: true });
 });
-continueLeaderboardButton.addEventListener('click', showFinalLeaderboard);
 restartButton.addEventListener('click', () => {
-  if (restartTargetIndex !== null) restartDistrict(restartTargetIndex);
+  if (victoryPreview) showVictoryPreview();
+  else if (restartTargetIndex !== null) restartDistrict(restartTargetIndex);
   else startGame();
 });
 resetCampaignButton.addEventListener('click', () => startGame({ transition: true }));

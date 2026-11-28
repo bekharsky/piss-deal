@@ -48,12 +48,14 @@ export function createSleighAssembly(parts, overlay) {
     const travel = smallMotion ? smoothstep(elapsed, 0, landing) : smoothstep(elapsed, .25, landing);
     model.position.copy(parts[index].approach).multiplyScalar((1 - travel) * (smallMotion ? .45 : 1.85));
     model.rotation.set((1 - travel) * (smallMotion ? 0 : .32), 0, (1 - travel) * (smallMotion ? 0 : -.24));
-    turntable.rotation.y = smallMotion ? .82 : .82 + Math.PI * 2 * smoothstep(elapsed, 0, 3.12);
-    const zoom = smallMotion ? 1 : lerp(.86, 1, travel);
+    const complete = index === parts.length - 1;
+    const showcase = complete ? smoothstep(elapsed, landing, 5.8) : 0;
+    turntable.rotation.y = smallMotion ? .82
+      : complete ? .82 + Math.PI * 2 * showcase : .82 + Math.PI * 2 * smoothstep(elapsed, 0, 3.12);
+    const zoom = smallMotion ? 1 : lerp(.86, 1, travel) + showcase * .08;
     if (zoom !== camera.zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
     if (!attached && elapsed >= landing) {
       attached = true;
-      const complete = index === parts.length - 1;
       status.textContent = complete ? 'SLEIGH COMPLETE' : 'PART FITTED';
       if (complete) label.textContent = 'Joulupukki’s sleigh';
       total.textContent = `${index + 1} / ${parts.length}`;
@@ -114,7 +116,7 @@ export function createSleighAssembly(parts, overlay) {
     update(dt) {
       elapsed += dt;
       updatePose();
-      const duration = smallMotion ? (index === parts.length - 1 ? 1.7 : 1.15) : (index === parts.length - 1 ? 4.35 : 3.45);
+      const duration = smallMotion ? (index === parts.length - 1 ? 1.7 : 1.15) : (index === parts.length - 1 ? 6.1 : 3.45);
       if (elapsed < duration) return false;
       clear();
       return true;

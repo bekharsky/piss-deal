@@ -5,6 +5,7 @@ import { animateHero, createHero } from '../hero.js';
 import { createSleighParts } from '../models/sleigh.js';
 import { createSleighAssembly } from '../sleigh-assembly.js';
 import { createSleighIntro } from '../sleigh-intro.js';
+import { createVictoryFlight } from '../victory-flight.js';
 import { randomSleighCachePoint, sleighGuardPosts, spacedGuardPosts } from '../sleigh-search.js';
 import { arenaBalance, OPENING_GOOSE_RADIUS, placeArenaPatrols, placeOpeningGeese } from '../arena-layout.js';
 import { maps } from '../maps/index.js';
@@ -136,6 +137,63 @@ test('the turntable fits one piece per district and clears pieces when a new gam
   }
   assembly.start(0, false);
   assert.equal(parts.filter(part => part.model.visible).length, 1);
+});
+
+test('the final assembly gives the completed sleigh a full turn before departure', () => {
+  const parts = createSleighParts();
+  const fields = { hidden: false, textContent: '' };
+  const overlay = { querySelector: () => fields, classList: { add() {}, remove() {} } };
+  const assembly = createSleighAssembly(parts, overlay);
+  assembly.start(parts.length - 1, false);
+  assert.equal(assembly.update(2.1), false);
+  const turntable = parts[0].model.parent;
+  const angle = turntable.rotation.y;
+  assert.ok(parts.every(({ model }) => model.visible && model.position.length() === 0));
+  assert.equal(assembly.update(3.8), false);
+  assert.ok(turntable.rotation.y - angle > 6);
+  assert.equal(assembly.update(.3), true);
+});
+
+test('Santa departs with the assembled sleigh, then reveals the result once with fireworks ongoing', () => {
+  for (const reduced of [false, true]) {
+    const scene = new THREE.Scene();
+    const flight = createVictoryFlight(scene, createSleighParts());
+    const witness = { root: new THREE.Group(), body: new THREE.Group() };
+    witness.root.add(witness.body);
+    const sleigh = scene.getObjectByName('Assembled sleigh');
+    const fireworks = scene.getObjectByName('Fireworks over Helsinki Cathedral');
+    assert.equal(sleigh.children.length, 7);
+    flight.resize(390, 844);
+    flight.start(witness, reduced);
+    const start = sleigh.position.clone();
+    const heading = witness.root.rotation.y;
+    assert.ok(flight.active);
+    const bothVisible = () => {
+      flight.camera.updateMatrixWorld();
+      for (const position of [sleigh.position.clone().add(new THREE.Vector3(0, 2.6, 0)),
+        witness.root.position.clone().add(new THREE.Vector3(0, 1.65, 0))]) {
+        position.project(flight.camera);
+        assert.ok(Math.abs(position.x) < .9 && Math.abs(position.y) < .9);
+      }
+    };
+    bothVisible();
+    const takeoff = reduced ? 2.1 : 3.7;
+    assert.equal(flight.update(takeoff), false);
+    bothVisible();
+    assert.equal(flight.update(reduced ? .5 : .9), false);
+    assert.ok(sleigh.position.y > start.y + 8 && sleigh.position.z < start.z - 10);
+    assert.notEqual(witness.root.rotation.y, heading);
+    assert.equal(flight.update(reduced ? 2.3 : 4), true);
+    assert.equal(sleigh.visible, false);
+    assert.ok(fireworks.geometry.drawRange.count > 0);
+    assert.equal(flight.active, false);
+    assert.equal(flight.update(.4), false);
+    flight.clear();
+    assert.equal(flight.visible, false);
+    flight.start(witness, reduced);
+    assert.ok(sleigh.visible);
+    assert.equal(fireworks.geometry.drawRange.count, 0);
+  }
 });
 
 test('the intro keeps the hero atlas, normals and original bind pose when animating the head', t => {
