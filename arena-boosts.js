@@ -42,15 +42,19 @@ export function createArenaBoosts(scene, world) {
     root.clear();
     pickups.length = 0;
   }
+  function add(kind, point) {
+    const object = models[kind].clone();
+    object.position.set(point.x, .3, point.z);
+    root.add(object);
+    pickups.push({ ...point, kind, object });
+  }
   function reset(player) {
     clear();
-    for (const [kind, model] of Object.entries(models)) for (const point of world.pickupPoints(kind, player.radius + .12)) {
-      const object = model.clone();
-      object.position.set(point.x, .3, point.z);
-      root.add(object);
-      pickups.push({ ...point, kind, object });
+    for (const kind of Object.keys(models)) {
+      for (const point of world.pickupPoints(kind, player.radius + .12)) add(kind, point);
     }
   }
+
   function update(dt, player, onPickup) {
     for (let i = pickups.length - 1; i >= 0; i--) {
       const { x, z, kind, object } = pickups[i];
@@ -63,7 +67,7 @@ export function createArenaBoosts(scene, world) {
     }
   }
   return {
-    reset, update, clear,
+    reset, add, update, clear,
     dispose() {
       clear();
       root.removeFromParent();

@@ -72,17 +72,18 @@ export function createDaciaDuster(parent, { x = 7, z = -14.5, rotation = Math.PI
   parent.add(root);
 
   const sideways = Math.abs(Math.sin(rotation)) > .5;
-  const collider = {
-    minX: x - (sideways ? MODEL_HALF_LENGTH : MODEL_HALF_WIDTH),
-    maxX: x + (sideways ? MODEL_HALF_LENGTH : MODEL_HALF_WIDTH),
-    minZ: z - (sideways ? MODEL_HALF_WIDTH : MODEL_HALF_LENGTH),
-    maxZ: z + (sideways ? MODEL_HALF_WIDTH : MODEL_HALF_LENGTH),
-    height: MODEL_HEIGHT + .03,
-  };
+  const halfX = sideways ? MODEL_HALF_LENGTH : MODEL_HALF_WIDTH;
+  const halfZ = sideways ? MODEL_HALF_WIDTH : MODEL_HALF_LENGTH;
+  const collider = { height: MODEL_HEIGHT + .03 };
   const target = {
     kind: 'dacia-duster', root, x, z, size: 2.1, hitHeight: MODEL_HEIGHT * .54,
     hp: 28, maxHp: 28, nextJetHit: 0, age: 1, alive: true, airborne: false, hit: 0,
     collider, paintMaterials: [], modelRoot: null,
+    parkAt(x, z) {
+      target.x = x; target.z = z;
+      root.position.set(x, 0, z);
+      Object.assign(collider, { minX: x - halfX, maxX: x + halfX, minZ: z - halfZ, maxZ: z + halfZ });
+    },
     attachModel(source) {
       if (target.modelRoot || !root.parent || !target.alive) return;
       const instance = cloneModel(source);
@@ -112,6 +113,8 @@ export function createDaciaDuster(parent, { x = 7, z = -14.5, rotation = Math.PI
       target.update(0);
     },
   };
+
+  target.parkAt(x, z);
 
   if (modelPromise) {
     modelPromise.then(source => target.attachModel(source), error => {

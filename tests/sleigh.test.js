@@ -5,7 +5,8 @@ import { animateHero, createHero } from '../hero.js';
 import { createSleighParts } from '../models/sleigh.js';
 import { createSleighAssembly } from '../sleigh-assembly.js';
 import { createSleighIntro } from '../sleigh-intro.js';
-import { randomSleighCachePoint, sleighGuardPosts } from '../sleigh-search.js';
+import { randomSleighCachePoint, sleighGuardPosts, spacedGuardPosts } from '../sleigh-search.js';
+import { arenaBalance, spreadArenaPoints } from '../arena-layout.js';
 import { maps } from '../maps/index.js';
 import { createGameCamera } from '../world/game-camera.js';
 
@@ -55,6 +56,42 @@ test('random sleigh caches stay outside the opening camera and remain guarded', 
         assert.ok(sleighGuardPosts(world, cache).length >= 10, `${district.id} cache stays guarded`);
       }
       assert.ok(new Set(caches.map(cache => `${cache.x.toFixed(2)},${cache.z.toFixed(2)}`)).size > 1, `${district.id} varies the cache position`);
+    } finally { world.dispose(); }
+  }
+});
+
+test('each arena fills separate guard posts and distributes patrols away from the opening', () => {
+  const arenas = maps.filter(district => district.mode !== 'runner');
+  for (const [index, district] of arenas.entries()) {
+    const world = district.create();
+    try {
+      const player = world.spawn;
+      const strength = index + 1;
+      const balance = arenaBalance(district, strength);
+      for (const [width, height] of [[1440, 750], [390, 840]]) {
+        const view = createGameCamera();
+        view.resize(width, height, width < height);
+        view.frameArena(player.x, player.z, 0, { instant: true });
+        for (let attempt = 0; attempt < 4; attempt++) {
+          world.reset();
+          const cache = randomSleighCachePoint(world, player, .85, view.camera, balance.guards);
+          assert.ok(cache, district.id);
+          const posts = spacedGuardPosts(world, cache, balance.guards);
+          assert.equal(posts.length, [3, 4, 5, 5][index], district.id);
+          for (const [i, post] of posts.entries()) {
+            assert.ok(world.canStandAt(post.x, post.z, .75));
+            for (const other of posts.slice(0, i)) assert.ok(Math.hypot(post.x - other.x, post.z - other.z) >= 2.6);
+          }
+          const away = (point, from, radius) => Math.hypot(point.x - from.x, point.z - from.z) > radius;
+          const patrols = spreadArenaPoints(world, balance.patrols, [player, cache, ...posts],
+            point => away(point, player, 15 + (strength - 1) * .85) && away(point, cache, 9));
+          assert.equal(patrols.length, balance.patrols, district.id);
+          for (const [i, point] of patrols.entries()) {
+            assert.ok(world.canStandAt(point.x, point.z, .75));
+            for (const other of patrols.slice(0, i)) assert.ok(away(point, other, 3));
+          }
+        }
+      }
     } finally { world.dispose(); }
   }
 });

@@ -4,6 +4,17 @@ import { smoothTouchHeading } from '../movement.js';
 import { createRunnerRun } from './course.js';
 import { createLaneSteering, runnerThrottle } from './runner-input.js';
 
+function runnerMedkit(run, definition, from, to) {
+  if (from >= to) return null;
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const progress = from + Math.random() * (to - from);
+    if (definition.crossingPoints?.some(crossing => Math.abs(progress - crossing) < 27)) continue;
+    const x = run.lanes[Math.floor(Math.random() * run.lanes.length)];
+    return { x, z: -progress };
+  }
+  return null;
+}
+
 // Owns the runner's simulation and presentation. The game shell supplies only
 // cross-mode effects (health, spray, and campaign transitions).
 export function createRunnerSession({
@@ -12,10 +23,15 @@ export function createRunnerSession({
   onProgress, onFinish,
 }) {
   let run = createRunnerRun(), lastPresented = 0, lastHitStop = 0;
+  let course = null, lateMedkit = false;
   const steering = createLaneSteering(direction => run.dodge(direction));
 
   function start(definition) {
     run = createRunnerRun(definition);
+    course = definition;
+    lateMedkit = false;
+    const kit = runnerMedkit(run, course, run.length * .35, run.length * .52);
+    medkits.reset(player, kit ? [kit] : []);
     player.invulnerable = 0;
     steering.reset();
     lastPresented = -1;
@@ -60,6 +76,11 @@ export function createRunnerSession({
     if (!isPlaying()) return;
     onSpray(dt, firing, state.traffic);
     player.tapTimer = Math.max(0, player.tapTimer - dt);
+    if (!lateMedkit && state.elapsed >= 35) {
+      lateMedkit = true;
+      const kit = runnerMedkit(run, course, Math.max(run.length * .63, state.distance + 55), run.length * .86);
+      if (kit) medkits.add(kit);
+    }
     medkits.update(dt, player, onCollect, state);
     player.invulnerable = state.invulnerable;
     player.model.material.opacity = state.invulnerable > 0 && Math.floor(state.elapsed * 18) % 2 === 0 ? .4 : 1;

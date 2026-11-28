@@ -89,6 +89,7 @@ export function createNavigation({ bounds, colliders = [], dynamicColliders = ()
   const coords = i => ({ x: i % width + originX + .5, z: Math.floor(i / width) + originZ + .5 });
   const neighbours = i => [i % width > 0 ? i - 1 : -1, i % width < width - 1 ? i + 1 : -1, i >= width ? i - width : -1, i < cells - width ? i + width : -1].filter(n => n >= 0);
   let lastCell = -1;
+  const homeRoutes = new Map();
   // Use the same strict edges as overlaps() when rasterizing collider bounds.
   function closeCells(grid, collider) {
     const minX = Math.max(0, Math.floor(collider.minX - routeRadius - originX - .5) + 1);
@@ -105,12 +106,19 @@ export function createNavigation({ bounds, colliders = [], dynamicColliders = ()
   }
   for (const collider of colliders) closeCells(staticOpen, collider);
   function refresh() {
+    homeRoutes.clear();
     open.set(staticOpen);
     for (const collider of dynamicColliders()) closeCells(open, collider);
     lastCell = -1;
     distances.fill(-1);
   }
   function routeTo(x, z) {
+    const target = nearestOpenCell(x, z);
+    if (target === lastCell) return;
+    lastCell = target;
+    flood(target, distances);
+  }
+  function nearestOpenCell(x, z) {
     let target = cell(x, z);
     if (!open[target]) {
       let best = Infinity;
@@ -120,12 +128,13 @@ export function createNavigation({ bounds, colliders = [], dynamicColliders = ()
         if (d < best) { best = d; target = i; }
       }
     }
-    if (target === lastCell) return;
-    lastCell = target;
-    distances.fill(-1);
+    return target;
+  }
+  function flood(target, field) {
+    field.fill(-1);
     if (target < 0) return;
     let head = 0, tail = 1;
-    queue[0] = target; distances[target] = 0;
+    queue[0] = target; field[target] = 0;
     while (head < tail) {
       const i = queue[head++];
       // No temporary neighbour arrays per visited cell in the flood field.
@@ -134,17 +143,27 @@ export function createNavigation({ bounds, colliders = [], dynamicColliders = ()
           : side === 1 ? (i % width < width - 1 ? i + 1 : -1)
           : side === 2 ? (i >= width ? i - width : -1)
           : (i < cells - width ? i + width : -1);
-        if (n >= 0 && open[n] && distances[n] < 0) { distances[n] = distances[i] + 1; queue[tail++] = n; }
+        if (n >= 0 && open[n] && field[n] < 0) { field[n] = field[i] + 1; queue[tail++] = n; }
       }
     }
   }
-  function chase(x, z, tx, tz) {
+  function chase(x, z, tx, tz, ownDestination = false) {
     if (lineClear(x, z, tx, tz, .54)) return { x: tx - x, z: tz - z };
+    let field = distances;
+    if (ownDestination) {
+      const target = nearestOpenCell(tx, tz);
+      field = homeRoutes.get(target);
+      if (!field) {
+        field = new Int32Array(cells);
+        flood(target, field);
+        homeRoutes.set(target, field);
+      }
+    }
     const here = cell(x, z);
     let next = -1, best = Infinity;
-    for (const i of [here, ...neighbours(here)]) if (open[i] && distances[i] >= 0) {
+    for (const i of [here, ...neighbours(here)]) if (open[i] && field[i] >= 0) {
       const p = coords(i);
-      const value = distances[i] + Math.hypot(p.x - x, p.z - z) * .2;
+      const value = field[i] + Math.hypot(p.x - x, p.z - z) * .2;
       if (value < best && lineClear(x, z, p.x, p.z, .5)) { best = value; next = i; }
     }
     const p = next < 0 ? { x, z } : coords(next);

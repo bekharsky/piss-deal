@@ -1,3 +1,4 @@
+import { arenaBalance, spreadArenaPoints } from './arena-layout.js';
 import { bindShareButtons } from './share.js';
 import * as THREE from 'three';
 import { createHero, animateHero, animateSkating, HERO_HEIGHT, HERO_BASE_HEIGHT } from './hero.js';
@@ -14,7 +15,7 @@ import { createMapTransition } from './world/map-transition.js';
 import { createTransitionRenderer } from './world/transition-renderer.js';
 import { createSleighParts } from './models/sleigh.js';
 import { createSleighAssembly } from './sleigh-assembly.js';
-import { createSleighCache, randomSleighCachePoint, sleighGuardPosts } from './sleigh-search.js';
+import { createSleighCache, randomSleighCachePoint, spacedGuardPosts } from './sleigh-search.js';
 import { createArenaBoosts } from './arena-boosts.js';
 import { loadEnemyModels, createEnemy, animateEnemy, disposeEnemy } from './enemies.js';
 import { createSpraySystem } from './spray-system.js';
@@ -293,7 +294,7 @@ const arenaCombat = createArenaCombat({
 const effects = createBurstEffects(scene);
 const dusterExplosion = createDusterExplosion(scene);
 const biteEffects = createBiteEffects(scene);
-const medkits = createMedkits(scene, world);
+const medkits = createMedkits(scene, world, 3);
 const arenaBoosts = createArenaBoosts(scene, world);
 const sprayAim = createSprayAim();
 const sprayTargets = [];
@@ -322,7 +323,12 @@ let restartPenalty = 0;
 let restartTargetIndex = null;
 let searchTime = 0;
 let nextGooseArrival = 18;
-let gooseReinforcementWave = 0;
+let arenaStrength = 1;
+let arenaEncounter = null;
+let nextArenaBonus = 0;
+let arenaBonusNumber = 0;
+const arenaBonusSites = [];
+const LATE_ARENA_BONUSES = ['battery', 'medkit', 'skates', 'battery', 'medkit', 'medkit'];
 let leaderboardRevealTimer = 0;
 const fireworkTimers = [];
 let geeseDefeated = 0;
@@ -579,48 +585,32 @@ async function loadModels() {
   }
 }
 
-function makeEnemy(x, z, level, guardPost = null, {
-  berserk = false, guardRange = 24, flyingArrival = false, arrivalDelay = 0, arrivalDistance = 5.5, arrivalAngle = Math.random() * Math.PI * 2,
-} = {}) {
-  if (!world.canStandAt(x, z, .75)) return null;
-  const enemy = createEnemy('goose', level);
+function makeEnemy(point, { guard = false, berserk = false, arrival = null } = {}) {
+  const { x, z } = point;
+  const enemy = createEnemy('goose', arenaStrength);
   enemy.onTramHit = removeEnemyByTram;
-  enemy.guardPost = guardPost;
-  const campaignPressure = Math.max(0, level - 1);
-  enemy.guardRange = guardRange + campaignPressure * 3;
-  enemy.aggression = Math.min(1.65, 1 + campaignPressure * .11);
-  enemy.interestGrace = Math.min(28, 14 + campaignPressure * 2.8);
+  enemy.home = point;
+  enemy.guardPost = guard;
+  const pressure = Math.max(0, arenaStrength - 1);
+  enemy.noticeRange = (berserk ? 14 : 8) + pressure * .85;
+  enemy.interestGrace = (berserk ? 14 : 7) + pressure * 1.25;
+  enemy.leash = (berserk ? 34 : guard ? 17 : 22) + pressure * 2;
+  enemy.aggression = 1 + pressure * .09;
   enemy.berserk = berserk;
-  enemy.berserkActive = false;
+  enemy.interest = 0;
   enemy.age = 0;
   enemy.x = x;
   enemy.z = z;
-  let arrivalStart = null;
-  if (flyingArrival) {
-    for (let attempt = 0; attempt < 8; attempt++) {
-      const angle = arrivalAngle + attempt * Math.PI / 4;
-      const startX = x + Math.cos(angle) * arrivalDistance;
-      const startZ = z + Math.sin(angle) * arrivalDistance;
-      if (!world.canStandAt(startX, startZ, .75)) continue;
-      arrivalStart = { x: startX, z: startZ, angle };
-      break;
-    }
-  }
-  if (arrivalStart) {
-    const { x: startX, z: startZ, angle } = arrivalStart;
-    arrivalAngle = angle;
-    enemy.arrival = { startX, startZ, targetX: x, targetZ: z, elapsed: -arrivalDelay, duration: 1.45, height: 2.65 };
-    enemy.airborne = true;
-    enemy.root.visible = arrivalDelay <= 0;
-    enemy.root.position.set(startX, enemy.arrival.height, startZ);
-    enemy.root.rotation.y = Math.atan2(x - startX, z - startZ);
+  enemy.arrival = arrival;
+  enemy.airborne = !!arrival;
+  if (arrival) {
+    enemy.root.visible = arrival.elapsed >= 0;
+    enemy.root.position.set(arrival.startX, arrival.height, arrival.startZ);
+    enemy.root.rotation.y = Math.atan2(x - arrival.startX, z - arrival.startZ);
     enemy.root.scale.setScalar(.76);
   } else {
-    enemy.arrival = null;
-    enemy.airborne = false;
     enemy.root.position.set(x, 0, z);
-    enemy.root.rotation.y = arrivalAngle;
-    enemy.root.scale.setScalar(1);
+    enemy.root.rotation.y = Math.random() * Math.PI * 2;
   }
   scene.add(enemy.root);
   enemies.push(enemy);
@@ -631,120 +621,68 @@ function removeEnemyByTram(enemy) {
   removeEnemy(enemy, true);
 }
 
-function spawnEnemies(around, count, level, { minPlayerDistance = 0, ringStart = 7, flyingArrival = false } = {}) {
-  for (let i = 0; i < count; i++) {
-    const point = world.spawnPoint(around, i, count, ringStart);
-    if (!point || Math.hypot(point.x - player.x, point.z - player.z) < minPlayerDistance) continue;
-    if (enemies.every(enemy => Math.hypot(enemy.x - point.x, enemy.z - point.z) > 1.25)) {
-      makeEnemy(point.x, point.z, level, null, { flyingArrival });
-    }
-  }
-}
-
-function spawnScatteredGeese(count, level, bounds) {
-  world.routeTo(player.x, player.z);
-  let spawned = 0;
-  for (let attempt = 0; attempt < count * 18 && spawned < count; attempt++) {
-    const around = {
-      x: bounds.minX + 2 + Math.random() * (bounds.maxX - bounds.minX - 4),
-      z: bounds.minZ + 2 + Math.random() * (bounds.maxZ - bounds.minZ - 4),
-    };
-    const point = world.spawnPoint(around, 0, 1, 1.2);
-    if (!point || Math.hypot(point.x - player.x, point.z - player.z) < 8) continue;
-    if (enemies.some(enemy => Math.hypot(enemy.x - point.x, enemy.z - point.z) < 6.5)) continue;
-    const enemy = makeEnemy(point.x, point.z, level);
-    if (!enemy) continue;
-    spawned++;
-  }
-}
-
-function spawnKamppiGeese(level) {
-  const spawnAt = (candidates, options = {}) => {
-    for (const candidate of candidates) {
-      const post = world.pickupPoint(candidate, .68);
-      if (!post || enemies.some(enemy => Math.hypot(enemy.x - post.x, enemy.z - post.z) < 1.8)) continue;
-      return makeEnemy(post.x, post.z, level, post, options);
-    }
-    return null;
-  };
-
-  const eastLeader = spawnAt([{ x: 36, z: 6 }, { x: 35.8, z: 27 }, { x: 37, z: 10 }], {
-    berserk: true, guardRange: 52, arrivalAngle: .3,
-  });
-  if (eastLeader) {
-    for (const [slot, candidates] of [
-      [{ x: 32, z: 0 }, { x: 33, z: -2 }, { x: 31, z: 4 }],
-      [{ x: 40, z: 1 }, { x: 40, z: 8 }, { x: 39, z: -2 }],
-    ].entries()) {
-      const follower = spawnAt(candidates, { arrivalAngle: .9 + slot * 1.1 });
-      if (follower) { follower.packLeader = eastLeader; follower.packSlot = slot; }
-    }
-  }
-
-  const southLeader = spawnAt([{ x: 0, z: -35 }, { x: -2, z: -37 }, { x: 2, z: -37 }], {
-    berserk: true, guardRange: 52, arrivalAngle: Math.PI,
-  });
-  if (southLeader) {
-    for (const [slot, candidates] of [
-      [{ x: -6, z: -30 }, { x: -4, z: -31 }, { x: -7, z: -34 }],
-      [{ x: 6, z: -30 }, { x: 4, z: -31 }, { x: 7, z: -34 }],
-    ].entries()) {
-      const follower = spawnAt(candidates, { arrivalAngle: 0.2 + slot * 1.1 });
-      if (follower) { follower.packLeader = southLeader; follower.packSlot = slot; }
-    }
-  }
-
-  for (const [index, candidates] of [
-    [{ x: -32, z: 19 }, { x: -31, z: 22 }],
-    [{ x: -8, z: -8 }, { x: -10, z: -5 }],
-    [{ x: 12, z: 9 }, { x: 13, z: 12 }],
-    [{ x: 35.8, z: 27 }, { x: 34, z: 31 }],
-  ].entries()) {
-    spawnAt(candidates, { arrivalAngle: -1.2 + index * .9 });
-  }
-}
-
 function reinforceGeese() {
   if (searchTime < nextGooseArrival) return;
-  const strength = itinerary.slice(0, levelIndex + 1).filter(map => map.mode !== 'runner').length;
-  const aliveLimit = Math.min(50, 40 + Math.max(0, strength - 1) * 2);
-  const alive = enemies.reduce((count, enemy) => count + Number(enemy.alive), 0);
-  if (alive >= aliveLimit) { nextGooseArrival = searchTime + Math.max(4, 8 - strength * .5); return; }
-  gooseReinforcementWave++;
-  const count = Math.min(2 + Math.floor(gooseReinforcementWave / 2) + Math.floor(Math.max(0, strength - 1) / 2), 6, aliveLimit - alive);
-  const defenders = enemies.filter(enemy => enemy.alive && enemy.guardPost && !enemy.arrival);
-  const leader = defenders.reduce((nearest, enemy) => {
-    const distance = Math.hypot(enemy.x - player.x, enemy.z - player.z);
-    return !nearest || distance < nearest.distance ? { enemy, distance } : nearest;
-  }, null)?.enemy;
-  if (leader) {
-    const arrivals = [];
-    for (let attempt = 0; attempt < count * 12 && arrivals.length < count; attempt++) {
-      const angle = Math.random() * Math.PI * 2;
-      const distance = 2.5 + Math.random() * 6;
-      const point = world.pickupPoint({
-        x: leader.x + Math.cos(angle) * distance,
-        z: leader.z + Math.sin(angle) * distance,
-      }, .68);
-      if (!point || enemies.some(enemy => Math.hypot(enemy.x - point.x, enemy.z - point.z) < 1.8)) continue;
-      arrivals.push(point);
-      const reinforcement = makeEnemy(point.x, point.z, strength, leader.guardPost, {
-        flyingArrival: true,
-        arrivalDelay: arrivals.length * .7,
-        arrivalDistance: 12,
-        arrivalAngle: Math.atan2(leader.x - point.x, leader.z - point.z) + (Math.random() - .5) * .9,
+  nextGooseArrival = searchTime + arenaEncounter.arrivalInterval + Math.random() * 8;
+  const alive = enemies.filter(enemy => enemy.alive);
+  const limit = arenaEncounter.guards + arenaEncounter.patrols + 3;
+  let remaining = Math.min(arenaStrength >= 3 ? 3 : 2, limit - alive.length);
+  if (remaining <= 0) return;
+  world.routeTo(player.x, player.z);
+  const landings = [];
+  for (let attempt = 0; attempt < 80 && remaining > 0; attempt++) {
+    const angle = Math.random() * Math.PI * 2;
+    const radius = 15 + Math.random() * 9;
+    const point = world.pickupPoint({ x: player.x + Math.cos(angle) * radius, z: player.z + Math.sin(angle) * radius }, .75);
+    if (!point || alive.some(enemy => Math.hypot(enemy.x - point.x, enemy.z - point.z) < 3.5)
+      || landings.some(other => Math.hypot(other.x - point.x, other.z - point.z) < 6)) continue;
+    for (let i = 0; i < 8; i++) {
+      const direction = angle + i * Math.PI / 4;
+      const startX = point.x + Math.cos(direction) * 9, startZ = point.z + Math.sin(direction) * 9;
+      const distance = Math.hypot(startX - player.x, startZ - player.z);
+      if (distance < radius + 2 || !world.lineClear(startX, startZ, point.x, point.z, .75)) continue;
+      makeEnemy(point, { berserk: arenaStrength >= 3 && landings.length === 0,
+        arrival: { startX, startZ, targetX: point.x, targetZ: point.z,
+          elapsed: -landings.length * .7, duration: 1.45, height: 2.65 },
       });
-      reinforcement.packLeader = leader;
+      landings.push(point);
+      remaining--;
+      break;
     }
-  } else {
-    world.routeTo(player.x, player.z);
-    spawnEnemies(player, count, strength, {
-      minPlayerDistance: 10,
-      ringStart: 13 + Math.min(7, gooseReinforcementWave * 1.1),
-      flyingArrival: true,
-    });
   }
-  nextGooseArrival = searchTime + Math.max(5, 12 - gooseReinforcementWave - Math.max(0, strength - 1) * .8);
+  if (!landings.length) nextGooseArrival = searchTime + 9;
+}
+
+function resetArenaBonuses(cache) {
+  arenaBonusNumber = 0;
+  nextArenaBonus = 32;
+  arenaBonusSites.length = 0;
+  arenaBonusSites.push(cache);
+  const kinds = ['medkit', 'medkit', 'medkit', 'battery', 'battery', 'skates'];
+  world.routeTo(player.x, player.z);
+  const sites = spreadArenaPoints(world, kinds.length, [player, cache],
+    point => Math.hypot(point.x - player.x, point.z - player.z) > 5, player.radius + .12);
+  medkits.reset(player, []);
+  arenaBoosts.clear();
+  for (const [index, point] of sites.entries()) addArenaBonus(kinds[index], point);
+}
+
+function addArenaBonus(kind, point) {
+  if (kind === 'medkit') medkits.add(point);
+  else arenaBoosts.add(kind, point);
+  arenaBonusSites.push(point);
+}
+
+function replenishArenaBonuses() {
+  if (arenaBonusNumber >= LATE_ARENA_BONUSES.length || searchTime < nextArenaBonus) return;
+  world.routeTo(player.x, player.z);
+  const [point] = spreadArenaPoints(world, 1, [...arenaBonusSites, player], candidate => {
+    const distance = Math.hypot(player.x - candidate.x, player.z - candidate.z);
+    return distance >= 8 && distance <= 24
+      && enemies.every(enemy => !enemy.alive || Math.hypot(enemy.x - candidate.x, enemy.z - candidate.z) >= 3);
+  }, player.radius + .12);
+  if (point) addArenaBonus(LATE_ARENA_BONUSES[arenaBonusNumber++], point);
+  nextArenaBonus = searchTime + (point ? 28 : 6);
 }
 
 function collectSleighPart() {
@@ -774,12 +712,11 @@ function finishSleighAssembly() {
 function enterDistrict({ index }) {
   const district = itinerary[index];
   const openingHarbor = index === 0 && district.id === 'harbor';
-  const strength = itinerary.slice(0, index + 1).filter(map => map.mode !== 'runner').length;
+  arenaStrength = itinerary.slice(0, index + 1).filter(map => map.mode !== 'runner').length;
   const changedMap = world.activate(district.id);
   levelIndex = index;
   searchTime = geeseDefeated = healthLost = 0;
-  nextGooseArrival = Math.max(9, 18 - Math.max(0, strength - 1) * 1.6);
-  gooseReinforcementWave = 0;
+
   setLevelProgress(0);
   if (changedMap || !firstRound) setDistrictWeather();
   firstRound = false;
@@ -793,42 +730,27 @@ function enterDistrict({ index }) {
   sprayTutorial.reset(openingHarbor);
   arenaCameos.reset();
   seagulls.reset(player, isRunner(), { attackDelay: openingHarbor ? 6 : 0 });
-  medkits.reset(player);
   syncLevelUI();
   if (isRunner()) {
     runnerReward.place(index, world.runner.length);
     runnerSession.start(world.runner);
   } else {
-    arenaBoosts.reset(player);
-    const cache = randomSleighCachePoint(world, player, .85, camera);
+    arenaEncounter = arenaBalance(district, arenaStrength);
+    nextGooseArrival = arenaEncounter.firstArrival + Math.random() * 7;
+    const cache = randomSleighCachePoint(world, player, .85, camera, arenaEncounter.guards);
     if (!cache) throw new Error(`Missing reachable sleigh part in ${district.id}`);
     sleighCache.place(cache, index);
-    const kamppiLevel = world.id === 'kamppi';
-    const posts = sleighGuardPosts(world, cache);
-    if (openingHarbor) {
-      for (const post of posts.slice(0, 6)) makeEnemy(post.x, post.z, strength, post);
-    } else if (!kamppiLevel) {
-      const guardCount = Math.min(posts.length, 8 + strength * 2);
-      for (const post of posts.slice(0, guardCount)) makeEnemy(post.x, post.z, strength, post);
+    const posts = spacedGuardPosts(world, cache, arenaEncounter.guards);
+    for (const post of posts) makeEnemy(post, { guard: true });
+    const patrols = spreadArenaPoints(world, arenaEncounter.patrols, [player, cache, ...posts],
+      point => Math.hypot(point.x - player.x, point.z - player.z) > 15 + (arenaStrength - 1) * .85
+        && Math.hypot(point.x - cache.x, point.z - cache.z) > 9);
+    const leaders = district.id === 'harbor' && arenaStrength === 1 ? 1 : Math.min(4, 1 + arenaStrength);
+    const patrolOffset = Math.floor(Math.random() * patrols.length);
+    for (const [slot, patrol] of patrols.entries()) {
+      makeEnemy(patrol, { berserk: (slot + patrolOffset) % patrols.length < leaders });
     }
-    if (!openingHarbor) {
-      if (kamppiLevel) {
-        spawnKamppiGeese(strength);
-        for (const post of posts) {
-          if (enemies.length >= 12) break;
-          if (enemies.some(enemy => Math.hypot(enemy.x - post.x, enemy.z - post.z) < 1.8)) continue;
-          makeEnemy(post.x, post.z, strength, post);
-        }
-      } else {
-        const openingArena = strength === 1;
-        const openingRing = openingArena ? 8.5 : 5.5;
-        spawnEnemies(player, openingArena ? 5 : 2 + strength, strength, { minPlayerDistance: openingRing, ringStart: openingRing });
-        spawnEnemies(cache, 3, strength, { minPlayerDistance: openingArena ? 11 : 8, ringStart: openingArena ? 11 : 7 });
-      }
-    }
-    const area = (district.bounds.maxX - district.bounds.minX) * (district.bounds.maxZ - district.bounds.minZ);
-    const scatteredCount = openingHarbor ? 6 : Math.min(17, 7 + Math.round(area / 1400) + strength * 2);
-    spawnScatteredGeese(scatteredCount, strength, district.bounds);
+    resetArenaBonuses(cache);
   }
   if (changedMap && world.root === preparedDistrict) preparedDistrict = null;
   else if (changedMap && renderingReady) {
@@ -1029,7 +951,8 @@ function update(dt) {
   if (isRunner()) { runnerSession.update(dt); return; }
   searchTime += dt;
   reinforceGeese();
-  world.update(dt, [player, ...enemies, ...arenaCameos.actors]);
+  replenishArenaBonuses();
+  world.update(dt, [player, ...enemies.filter(enemy => !enemy.arrival), ...arenaCameos.actors]);
 
   const firing = keys.has('Space') || keys.has('Fire') || touchControls.input.firing || player.tapTimer > 0;
   const oldX = player.x, oldZ = player.z;

@@ -82,14 +82,25 @@ test('tram pushes actors clear, blocks ground spray, and restores the crossing a
   assert.equal(across(), true);
 });
 
-test('the Duster is parked on the boulevard lane, clear of the tram and player approach', () => {
+test('the Duster changes slots while keeping tracks, crossings and pedestrian routes clear', () => {
   const { scene, city } = setup();
   const duster = city.targets.find(target => target.kind === 'dacia-duster');
   assert.ok(duster);
-  assert.ok(duster.collider.minZ > -5 + .94, 'The car stays outside the tram track collider');
-  assert.ok(duster.collider.minZ >= -9.7 && duster.collider.maxZ <= -.3, 'The whole car stays on the boulevard');
-  assert.equal(city.canStandAt(duster.x, duster.collider.minZ - .62, .55), true, 'The player can approach the parked car');
-  assert.equal(scene.getObjectByName('Helsinki tram').visible, false);
+  for (let retry = 0; retry < 25; retry++) {
+    const { minX, maxX, minZ, maxZ } = duster.collider;
+    assert.ok(minZ > -5 + .94 || maxZ < -5 - .94, 'The car stays outside the tram track collider');
+    assert.ok(minZ >= -9.7 && maxZ <= -.3, 'The whole car stays on the boulevard');
+    for (const crossing of [-10, 0, 10]) assert.ok(minX > crossing + 1 || maxX < crossing - 1);
+    const approachZ = duster.z > -5 ? minZ - .62 : maxZ + .62;
+    assert.equal(city.canStandAt(duster.x, approachZ, .55), true);
+    for (const route of city.pedestrianRoutes) {
+      for (let i = 1; i < route.length; i++) assert.ok(city.lineClear(...route[i - 1], ...route[i], .6));
+    }
+    assert.equal(scene.getObjectByName('Helsinki tram').visible, false);
+    const lastX = duster.x;
+    city.reset();
+    assert.ok(Math.abs(duster.x - lastX) > 2);
+  }
   city.dispose();
 });
 

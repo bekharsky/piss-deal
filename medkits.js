@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export function createMedkits(scene, world) {
-  const capacity = world.pickupCapacity('medkit');
+export function createMedkits(scene, world, extraCapacity = 0) {
+  const capacity = world.pickupCapacity('medkit') + extraCapacity;
   function boxes(parts) {
     const pieces = parts.map(([x, y, z, w, h, d]) => new THREE.BoxGeometry(w, h, d).translate(x, y, z));
     const geometry = mergeGeometries(pieces);
@@ -63,13 +63,16 @@ export function createMedkits(scene, world) {
     for (const mesh of meshes) { mesh.count = count; mesh.instanceMatrix.needsUpdate = true; }
   }
 
-  function reset(player) {
+  function add(point) {
+    if (kits.length >= capacity) return;
+    kits.push({ ...point, active: true, phase: Math.random() * Math.PI * 2 });
+  }
+
+  function reset(player, points = world.pickupPoints('medkit', player.radius + .12)) {
     kits.length = 0;
     time = 0; offsetZ = 0; scale = world.mode === 'runner' ? 1.7 : 1;
     lastX = player.x; lastZ = player.z;
-    for (const point of world.pickupPoints('medkit', player.radius + .12)) {
-      kits.push({ ...point, active: true, phase: Math.random() * Math.PI * 2 });
-    }
+    for (const point of points) add(point);
     render();
   }
 
@@ -97,5 +100,5 @@ export function createMedkits(scene, world) {
     for (const mesh of meshes) mesh.count = 0;
   }
 
-  return { reset, update, clear };
+  return { reset, add, update, clear };
 }

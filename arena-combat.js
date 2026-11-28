@@ -1,7 +1,66 @@
 // Arena owns enemy pursuit, separation and bite timing. Rendering and round
 // lifecycle stay with the coordinator; fatal damage stops the current step.
-const GOOSE_INTEREST_GRACE = 14;
-const AGGRESSIVE_NOTICE_MULTIPLIER = 2;
+const PACK_RADIUS = 9;
+const PACK_SLOTS = 4;
+
+function updateAwareness(world, player, enemies, dt) {
+  const leaders = [];
+  for (const enemy of enemies) {
+    if (!enemy.alive || enemy.arrival || !enemy.home) continue;
+    const distance = Math.hypot(player.x - enemy.x, player.z - enemy.z);
+    const fromHome = Math.hypot(player.x - enemy.home.x, player.z - enemy.home.z);
+    const withinTerritory = fromHome <= enemy.leash;
+    const visible = withinTerritory && distance <= enemy.noticeRange
+      && world.lineClear(enemy.x, enemy.z, player.x, player.z, .15);
+    enemy.interest = visible ? enemy.interestGrace
+      : withinTerritory ? Math.max(0, enemy.interest - dt) : 0;
+    if (enemy.berserk && enemy.interest > 0) leaders.push(enemy);
+    if (!withinTerritory) enemy.packLeader = null;
+  }
+  for (const enemy of enemies) {
+    if (enemy.packLeader && !leaders.includes(enemy.packLeader)) enemy.packLeader = null;
+  }
+  for (const leader of leaders) {
+    const taken = new Set(enemies.filter(enemy => enemy.alive && enemy.packLeader === leader).map(enemy => enemy.packSlot));
+    const nearby = enemies.filter(enemy => enemy.alive && enemy.home && !enemy.berserk && !enemy.guardPost
+      && !enemy.arrival && !enemy.packLeader
+      && Math.hypot(player.x - enemy.home.x, player.z - enemy.home.z) <= enemy.leash
+      && Math.hypot(leader.x - enemy.x, leader.z - enemy.z) <= PACK_RADIUS
+      && world.lineClear(enemy.x, enemy.z, leader.x, leader.z, .2));
+    nearby.sort((a, b) => Math.hypot(a.x - leader.x, a.z - leader.z) - Math.hypot(b.x - leader.x, b.z - leader.z));
+    for (let slot = 0; slot < PACK_SLOTS && nearby.length; slot++) {
+      if (taken.has(slot)) continue;
+      const follower = nearby.shift();
+      follower.packLeader = leader;
+      follower.packSlot = slot;
+    }
+  }
+}
+
+function moveWithSpacing(world, enemy, enemies, dx, dz) {
+  if (!enemy.home) {
+    world.move(enemy, dx, dz, enemy.size);
+    return;
+  }
+  const safe = (x, z) => enemies.every(other => {
+    if (other === enemy || !other.alive || other.arrival) return true;
+    const minimum = (enemy.size + other.size) * 1.17;
+    const next = (x - other.x) ** 2 + (z - other.z) ** 2;
+    return next >= minimum ** 2 || next > (enemy.x - other.x) ** 2 + (enemy.z - other.z) ** 2 + 1e-8;
+  });
+  const origin = { x: enemy.x, z: enemy.z };
+  for (const turn of [0, .65, -.65, 1.25, -1.25]) {
+    const next = { ...origin };
+    const mx = dx * Math.cos(turn) - dz * Math.sin(turn);
+    const mz = dx * Math.sin(turn) + dz * Math.cos(turn);
+    if (!safe(next.x + mx, next.z + mz)) continue;
+    world.move(next, mx, mz, enemy.size);
+    if ((next.x !== origin.x || next.z !== origin.z) && safe(next.x, next.z)) {
+      enemy.x = next.x; enemy.z = next.z;
+      return;
+    }
+  }
+}
 
 const FOLD_DURATION = .46;
 
@@ -16,6 +75,7 @@ export function createArenaCombat({ world, player, enemies, animateEnemy, onBite
       const travel = Math.hypot(playerDeltaX, playerDeltaZ);
       const running = travel > 0 ? Math.min(1, Math.max(0, (travel / (dt * player.speed) - .68) / .24)) : 0;
       world.routeTo(player.x, player.z);
+      updateAwareness(world, player, enemies, dt);
       for (const enemy of enemies) {
         if (!enemy.alive) continue;
         if (enemy.arrival) {
@@ -51,37 +111,21 @@ export function createArenaCombat({ world, player, enemies, animateEnemy, onBite
         enemy.hit = Math.max(0, enemy.hit - dt);
         const vx = player.x - enemy.x, vz = player.z - enemy.z;
         const distance = Math.hypot(vx, vz);
-        const post = enemy.guardPost;
-        const guardRange = enemy.guardRange ?? 24;
         const aggression = enemy.aggression ?? 1;
-        const noticeRange = Math.max(58 * aggression, guardRange * (enemy.berserk ? AGGRESSIVE_NOTICE_MULTIPLIER : 1));
-        const canSeePlayer = distance <= noticeRange
-          && world.lineClear(enemy.x, enemy.z, player.x, player.z, .6);
-        const leader = enemy.packLeader?.alive ? enemy.packLeader : null;
-        const packWaiting = !!leader && !leader.berserkActive;
-        const packFollowing = !!leader && leader.berserkActive;
-        if (enemy.berserk && enemy.berserkActive === false && post && canSeePlayer) {
-          enemy.berserkActive = true;
-        }
-        const activeBerserk = enemy.berserk && enemy.berserkActive !== false;
-        const postDistance = post ? Math.hypot(player.x - post.x, player.z - post.z) : Infinity;
-        const outsideTerritory = post && (postDistance > guardRange
-          || !world.lineClear(post.x, post.z, player.x, player.z, .6));
-        if (post && !enemy.berserk && postDistance <= guardRange && canSeePlayer) {
-          enemy.interest = enemy.interestGrace ?? GOOSE_INTEREST_GRACE;
-        } else {
-          enemy.interest = Math.max(0, (enemy.interest ?? 0) - dt);
-        }
-        const returning = packWaiting || (!packFollowing && post && !activeBerserk
-          && outsideTerritory && enemy.interest <= 0);
+        const leader = enemy.home ? enemy.packLeader : null;
+        const packFollowing = !!leader;
+        const activeBerserk = enemy.berserk && enemy.interest > 0;
+        const returning = enemy.home && !packFollowing && enemy.interest <= 0;
         let packTarget = null;
-        if (packFollowing) {
+        if (leader) {
           const angle = leader.root.rotation.y ?? Math.atan2(player.x - leader.x, player.z - leader.z);
-          const side = enemy.packSlot === 0 ? -1 : 1;
-          packTarget = {
-            x: leader.x - Math.sin(angle) * 2.65 + Math.cos(angle) * side * 1.45,
-            z: leader.z - Math.cos(angle) * 2.65 - Math.sin(angle) * side * 1.45,
+          const row = 1 + Math.floor(enemy.packSlot / 2);
+          const side = enemy.packSlot % 2 === 0 ? -1 : 1;
+          const target = {
+            x: leader.x - Math.sin(angle) * row * 2.5 + Math.cos(angle) * side * row * 1.55,
+            z: leader.z - Math.cos(angle) * row * 2.5 - Math.sin(angle) * side * row * 1.55,
           };
+          if (world.lineClear(enemy.x, enemy.z, target.x, target.z, enemy.size)) packTarget = target;
         }
         const away = running && distance > 0 ? (playerDeltaX * vx + playerDeltaZ * vz) / (travel * distance) : 0;
         // Retain some sprint through sideways movement at a corner. A stop or
@@ -90,19 +134,21 @@ export function createArenaCombat({ world, player, enemies, animateEnemy, onBite
         const target = away > .2 ? running : away < -.55 ? 0 : Math.min(previous, running) * .8;
         const pursuit = running ? target + (previous - target) * Math.exp(-(target > previous ? 11 : 7) * dt) : 0;
         enemy.pursuit = pursuit;
-        const chaseSpeed = enemy.speed * (activeBerserk ? 2.05 : packFollowing ? 1.25 : 1) * aggression;
+        const chaseSpeed = enemy.speed * (activeBerserk ? 1.4 : packFollowing ? 1.26 : 1) * aggression;
         const biteReach = enemy.size + player.radius + .14;
-        const attacking = !returning && distance <= biteReach && world.lineClear(enemy.x, enemy.z, player.x, player.z, .1);
+        const attacking = !returning && !packTarget && distance <= biteReach && world.lineClear(enemy.x, enemy.z, player.x, player.z, .1);
         let heading = Math.atan2(vx, vz);
         let speed = 0;
         if (!attacking) {
-          const destination = packTarget ?? player;
-          const direction = returning ? { x: post.x - enemy.x, z: post.z - enemy.z }
-            : world.chase(enemy.x, enemy.z, destination.x, destination.z);
+          const destination = returning ? enemy.home : packTarget ?? player;
+          const destinationGap = Math.hypot(destination.x - enemy.x, destination.z - enemy.z);
+          const direction = (returning || packTarget) && destinationGap < .2
+            ? { x: 0, z: 0 }
+            : world.chase(enemy.x, enemy.z, destination.x, destination.z, returning);
           for (const other of enemies) {
-            if (other === enemy || !other.alive) continue;
+            if (other === enemy || !other.alive || other.arrival) continue;
             const sx = enemy.x - other.x, sz = enemy.z - other.z;
-            const spacing = (enemy.size + other.size) * .88;
+            const spacing = (enemy.size + other.size) * (enemy.home ? 1.55 : .88);
             // Most pairs are far apart. Check a cheap square first, then take
             // the square root only for actors that could actually overlap.
             if (Math.abs(sx) >= spacing || Math.abs(sz) >= spacing) continue;
@@ -115,14 +161,15 @@ export function createArenaCombat({ world, player, enemies, animateEnemy, onBite
           const length = Math.hypot(direction.x, direction.z);
           if (length > .01) {
             let step = chaseSpeed * dt;
-            if (returning) step = Math.min(step * 1.6, length);
+            if (returning) step = Math.min(step * 1.35, destinationGap);
+            else if (packTarget) step = Math.min(step, Math.max(0, destinationGap - .16));
             else if (pursuit > .1) {
               const pace = chaseSpeed + (player.speed * (activeBerserk ? .96 : packFollowing ? .9 : .83) - chaseSpeed) * pursuit;
               const remaining = packTarget ? Math.hypot(packTarget.x - enemy.x, packTarget.z - enemy.z) : distance;
               step = Math.min(pace * dt, Math.max(0, remaining - (packTarget ? .3 : biteReach * .85)));
             }
             const oldX = enemy.x, oldZ = enemy.z;
-            if (step > 0) world.move(enemy, direction.x / length * step, direction.z / length * step, enemy.size);
+            if (step > 0) moveWithSpacing(world, enemy, enemies, direction.x / length * step, direction.z / length * step);
             speed = Math.hypot(enemy.x - oldX, enemy.z - oldZ) / dt;
             heading = Math.atan2(direction.x, direction.z);
           } else if (returning) {

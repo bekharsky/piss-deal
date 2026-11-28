@@ -116,3 +116,39 @@ test('arrival opens the wings, flares, then folds at the post before pursuit', (
   assert.equal(bird.wingOpen, 0);
   assert.equal(f.bites.length, 0);
 });
+
+test('a goose notices nearby players, remembers briefly, then returns to its own post', () => {
+  const bird = { ...enemy(12), home: { x: 12, z: 0 }, noticeRange: 8, leash: 25, interest: 0, interestGrace: 2 };
+  const { combat, player, world } = fixture([bird]);
+  world.chase = (x, z, tx, tz) => ({ x: tx - x, z: tz - z });
+  combat.update(.25, 0);
+  assert.equal(bird.x, 12);
+  player.x = 6;
+  combat.update(.25, .25);
+  assert.ok(bird.x < 12);
+  player.x = 0;
+  const before = bird.x;
+  combat.update(.25, .5);
+  assert.ok(bird.x < before);
+  for (let i = 0; i < 20; i++) combat.update(.25, .75 + i * .25);
+  assert.ok(Math.abs(bird.x - bird.home.x) <= .2);
+});
+
+test('an aggressive goose recruits visible patrols into distinct slots and leaves cache guards at their posts', () => {
+  const patrol = (x, z, extra) => ({
+    ...enemy(x), z, home: { x, z }, noticeRange: 6, leash: 35, interest: 0, interestGrace: 4, ...extra,
+  });
+  const leader = patrol(10, 0, { berserk: true, noticeRange: 14, interestGrace: 12 });
+  const left = patrol(13, -2), right = patrol(13, 2), guard = patrol(14, 0, { guardPost: true });
+  const { combat, player, world } = fixture([left, right, guard, leader]);
+  world.chase = (x, z, tx, tz) => ({ x: tx - x, z: tz - z });
+  combat.update(1 / 60, 0);
+  assert.ok(leader.interest > 0);
+  assert.equal(left.packLeader, leader);
+  assert.equal(right.packLeader, leader);
+  assert.notEqual(left.packSlot, right.packSlot);
+  assert.ok(!guard.packLeader);
+  player.x = -30;
+  combat.update(1 / 60, 1);
+  assert.ok(!left.packLeader && !right.packLeader);
+});

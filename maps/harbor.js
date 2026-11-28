@@ -10,6 +10,8 @@ import { createDaciaDuster } from '../models/dacia-duster.js';
 
 const STOREY_HEIGHT = 1.15;
 const BOULEVARD_Z = -5;
+// Curbside slots leave both crossings and the open approaches between blocks clear.
+const DUSTER_PARKING = [[-20, -1], [-16, -1], [-5.7, 1], [5.7, 1], [16, 1], [20, 1]];
 const courtyards = [[-20, 7.5], [-7.5, 26], [-19, -24.2], [17.5, -24.5], [-3.5, -24.4], [23, 5.8], [-26, 17], [23, 20]];
 const hiddenPoint = ([x, z]) => ({ x, z, jitter: .65 });
 
@@ -365,8 +367,6 @@ function buildHarbor(scene) {
   }
   const tram = createTram(scene, { z: BOULEVARD_Z, initialWait: 10 });
   const harbor = createHarbor(scene);
-  // Park on the boulevard's northern lane, parallel to the road and clear of
-  // the tram tracks.
   const duster = createDaciaDuster(scene, { x: 6, z: -1.5, rotation: Math.PI / 2 });
   for (const x of [-26, 9, 26]) obstacle(x, -26.6, 1.3, .62, 5.4);
 
@@ -381,7 +381,7 @@ function buildHarbor(scene) {
   }
 
 
-  let sceneryTime = 0, tramCell = null;
+  let sceneryTime = 0, tramCell = null, lastParking = -1;
   return {
     colliders,
     buildings,
@@ -392,6 +392,12 @@ function buildHarbor(scene) {
     ],
     reset() {
       tram.reset();
+      // Exclude the previous slot on retry and stay parallel to the rails.
+      let slot = Math.floor(Math.random() * (DUSTER_PARKING.length - Number(lastParking >= 0)));
+      if (lastParking >= 0 && slot >= lastParking) slot++;
+      lastParking = slot;
+      const [x, side] = DUSTER_PARKING[slot];
+      duster.parkAt(x + (Math.random() - .5) * .9, BOULEVARD_Z + side * 3.5);
       duster.reset();
       sceneryTime = 0;
       tramCell = null;
