@@ -1,4 +1,4 @@
-// Three ambient gulls rotate through one or two active fliers; only one attacks at a time.
+// The flock rotates one visitor at a time, with a quiet interval between visits.
 export const GULL_COUNT = 3;
 export const RUNNER_GULL_COUNT = 3;
 const STEP = 1 / 120;
@@ -7,6 +7,8 @@ const STRIKE_TIME = .9;
 const APPROACH_TIME = 4.5;
 const EXIT_TIME = 3;
 const SETTLE_TIME = 1.15;
+const INTEREST_TIME = 4;
+const RETRY_INTERVAL = .35;
 const GRAVITY = 9;
 const smooth = t => t * t * (3 - 2 * t);
 
@@ -17,25 +19,20 @@ export function createGullFlight({ random = Math.random, canStandAt = () => true
     phase: 'waiting', age: 0, nextJetHit: 0, target: null, drop: null,
   }));
   const birds = flock.slice(0, GULL_COUNT);
-  let time = 0, accumulator = 0, nextAttack = 6, attackGrace = 0, nextBird = 0, runner = false, activeLimit = 2;
+  let time = 0, accumulator = 0, nextVisit = 0, nextBird = 0, runner = false;
+  let visitor = null;
   const previous = { x: 0, z: 0 };
 
-  function activeSlots() {
-    return birds.filter(bird => bird.phase !== 'waiting').length;
-  }
-
-  function reset(player, running = false, { attackDelay = 0 } = {}) {
+  function reset(player, running = false, { arrivalDelay = 0 } = {}) {
     runner = running;
     birds.splice(0, birds.length, ...flock.slice(0, runner ? runnerGullCount : GULL_COUNT));
-    // One or two gulls work the player at a time; the third remains in reserve.
-    activeLimit = random() < .35 ? 2 : 1;
-    const quickerRunnerFlock = runner;
-    time = accumulator = nextBird = 0; nextAttack = (quickerRunnerFlock ? 5.5 : 9) + random() * (quickerRunnerFlock ? 1.5 : 2) + attackDelay;
-    attackGrace = attackDelay ? nextAttack : 0;
+    time = accumulator = nextBird = 0;
+    visitor = null;
+    nextVisit = (runner ? 9 : 12) + random() * 4 + arrivalDelay;
     previous.x = player.x; previous.z = player.z;
     for (const bird of birds) {
-      Object.assign(bird, { phase: 'waiting', age: 0, alive: false, nextJetHit: 0, target: null, drop: null, start: null, vx: 0, vy: 0, vz: 0,
-        orbitScale: 1, nextOrbitCheck: 0, entryDelay: 2 + bird.id * (quickerRunnerFlock ? 1.05 : 2.45) + random(), returnAfter: 0, goal: {} });
+      Object.assign(bird, { phase: 'waiting', age: 0, alive: false, nextJetHit: 0, target: null, drop: null,
+        start: null, vx: 0, vy: 0, vz: 0, orbitScale: 1, nextOrbitCheck: 0, nextAttempt: SETTLE_TIME, goal: {} });
       bird.x = player.x; bird.z = player.z - 90; bird.hitHeight = 10;
     }
   }
@@ -73,7 +70,7 @@ export function createGullFlight({ random = Math.random, canStandAt = () => true
   }
 
   function leave(bird) {
-    bird.phase = 'flee'; bird.age = 0;
+    bird.phase = 'flee'; bird.age = 0; bird.alive = false; bird.target = null;
     bird.start = { x: bird.x, y: bird.hitHeight, z: bird.z };
   }
 
@@ -101,23 +98,24 @@ export function createGullFlight({ random = Math.random, canStandAt = () => true
     return true;
   }
 
-  function finish(bird) {
-    bird.phase = 'recover'; bird.age = 0; bird.target = null;
-    bird.start = { x: bird.x, y: bird.hitHeight, z: bird.z };
-    if (!bird.alive) leave(bird);
-    nextAttack = time + (runner ? 2.1 + random() * 1.2 : 2.6 + random() * 1.8);
-  }
-
   function impact(bird, player, type) {
     const target = bird.target;
     const hit = Math.hypot(player.x - target.x, player.z - target.z) < player.radius + (type === 'drop' ? .8 : .65);
     onImpact({ x: target.x, y: type === 'drop' ? .14 : 1.9, z: target.z, type, hit });
-    finish(bird);
+    leave(bird);
   }
 
   function step(player, velocity, scroll, attacks) {
     time += STEP;
-    for (const bird of birds) {
+    if (!visitor && attacks && time >= nextVisit && birds.length) {
+      visitor = birds[nextBird++ % birds.length];
+      visitor.goal = {};
+      visitor.nextAttempt = SETTLE_TIME;
+      approach(visitor, player);
+      return;
+    }
+    if (visitor) {
+      const bird = visitor;
       const ox = bird.x, oy = bird.hitHeight, oz = bird.z;
       const shift = scroll * STEP;
       bird.z += shift;
@@ -125,11 +123,11 @@ export function createGullFlight({ random = Math.random, canStandAt = () => true
       if (bird.start && bird.phase !== 'approach' && bird.phase !== 'flee') bird.start.z += shift;
       if (bird.drop) bird.drop.z += shift;
       bird.age += STEP;
-      if (bird.phase === 'waiting') {
-        if (bird.age >= bird.entryDelay && activeSlots() < activeLimit) approach(bird, player);
-      } else if (bird.phase === 'approach') {
-        blend(bird, orbitGoal(bird, player), smooth(Math.min(1, bird.age / APPROACH_TIME)));
-        if (bird.age >= (runner ? 3.8 : APPROACH_TIME)) { bird.phase = 'orbit'; bird.age = 0; }
+      if (bird.phase === 'approach') {
+        const duration = runner ? 3.8 : APPROACH_TIME;
+        blend(bird, orbitGoal(bird, player), smooth(Math.min(1, bird.age / duration)));
+        if (!attacks) leave(bird);
+        else if (bird.age >= duration) { bird.phase = 'orbit'; bird.age = 0; }
       } else if (bird.phase === 'orbit') {
         const goal = orbitGoal(bird, player), response = 1 - Math.exp(-4 * STEP);
         // Wall avoidance and following the player change the desired orbit,
@@ -137,8 +135,12 @@ export function createGullFlight({ random = Math.random, canStandAt = () => true
         bird.x += (goal.x - bird.x) * response;
         bird.z += (goal.z - bird.z) * response;
         bird.hitHeight += (goal.y - bird.hitHeight) * response;
-      }
-      else if (bird.phase.endsWith('-windup')) {
+        if (!attacks || bird.age >= INTEREST_TIME) leave(bird);
+        else if (bird.age >= bird.nextAttempt) {
+          bird.nextAttempt += RETRY_INTERVAL;
+          launch(bird, player, velocity, scroll);
+        }
+      } else if (bird.phase.endsWith('-windup')) {
         const t = smooth(Math.min(1, bird.age / WINDUP));
         const dive = bird.phase === 'dive-windup';
         bird.x = bird.start.x + (bird.target.x + (dive ? 3 : 0) - bird.start.x) * t;
@@ -162,7 +164,7 @@ export function createGullFlight({ random = Math.random, canStandAt = () => true
         bird.x = bird.start.x + (bird.target.x - bird.start.x) * t;
         bird.z = bird.start.z + (bird.target.z - bird.start.z) * t;
         bird.hitHeight = bird.start.y + (1.9 - bird.start.y) * smooth(t);
-        if (!lineClear3D(from, { x: bird.x, y: bird.hitHeight, z: bird.z }, .3)) finish(bird);
+        if (!lineClear3D(from, { x: bird.x, y: bird.hitHeight, z: bird.z }, .3)) leave(bird);
         else if (t >= 1) impact(bird, player, 'dive');
       } else if (bird.phase === 'drop') {
         const drop = bird.drop;
@@ -171,28 +173,19 @@ export function createGullFlight({ random = Math.random, canStandAt = () => true
         drop.y += drop.vy * STEP - .5 * GRAVITY * STEP ** 2; drop.vy -= GRAVITY * STEP;
         if (bird.alive) bird.x += (bird.id % 2 ? -1 : 1) * STEP * 3;
         else { bird.hitHeight += STEP * 5; bird.z -= STEP * 7; }
-        if (!lineClear3D(from, drop, .12)) { bird.drop = null; finish(bird); }
+        if (!lineClear3D(from, drop, .12)) { bird.drop = null; leave(bird); }
         else if (bird.age >= STRIKE_TIME) { impact(bird, player, 'drop'); bird.drop = null; }
-      } else if (bird.phase === 'recover') {
-        const t = smooth(Math.min(1, bird.age / 1.3));
-        blend(bird, orbitGoal(bird, player), t);
-        if (bird.age > 1.3) { bird.phase = 'orbit'; bird.age = 0; }
       } else if (bird.phase === 'flee') {
         blend(bird, { x: player.x + (bird.id % 2 ? -1 : 1) * 35, y: 35, z: player.z - 25 }, smooth(Math.min(1, bird.age / EXIT_TIME)));
-        if (bird.age >= EXIT_TIME) { bird.phase = 'away'; bird.age = 0; }
-      } else if (bird.phase === 'away' && bird.age >= bird.returnAfter - EXIT_TIME && activeSlots() <= activeLimit) {
-        approach(bird, player);
+        if (bird.age >= EXIT_TIME) {
+          bird.phase = 'away'; bird.age = 0;
+          visitor = null;
+          nextVisit = time + (runner ? 19 : 24) + random() * 9;
+        }
       }
       bird.vx = (bird.x - ox) / STEP;
       bird.vy = (bird.hitHeight - oy) / STEP;
       bird.vz = (bird.z - oz) / STEP;
-      // Only invisible staging relocates a bird; visible flight is continuous.
-      if (bird.phase === 'approach' && bird.age === 0) bird.vx = bird.vy = bird.vz = 0;
-    }
-    if (attacks && time >= Math.max(nextAttack, attackGrace) && !birds.some(b => b.target || b.drop)) {
-      const bird = birds[nextBird++ % birds.length];
-      if (!bird.alive || bird.phase !== 'orbit' || bird.age < (runner ? 1.2 : SETTLE_TIME) || !launch(bird, player, velocity, scroll)) nextAttack = time + 1;
-      else nextAttack = Infinity;
     }
   }
 
@@ -217,9 +210,8 @@ export function createGullFlight({ random = Math.random, canStandAt = () => true
       // A falling parcel is already committed and survives its bird fleeing.
       // Cancel windups/dives, but retain an airborne dropping until impact.
       onRepel(bird);
-      bird.alive = false; bird.returnAfter = 30 + random() * 10;
-      if (!bird.drop) { leave(bird); bird.target = null; }
-      nextAttack = Math.min(nextAttack, time + 3);
+      bird.alive = false;
+      if (!bird.drop) leave(bird);
       return true;
     },
   };

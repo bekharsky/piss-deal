@@ -23,19 +23,30 @@ function setup(value = .1, runner = false, options = {}) {
   return { flight, player, impacts, advance };
 }
 
-test('three gulls arrive in a small group and attack one at a time', () => {
+test('a single gull makes one attack, then the whole flock stays away before the next visit', () => {
   assert.equal(GULL_COUNT, 3);
   for (const value of [.1, .9]) for (const runner of [false, true]) {
     const { flight, impacts, advance } = setup(value, runner);
-    advance(5); assert.equal(impacts.length, 0);
-    for (let i = 0; i < 30 * 120; i++) {
+    const visible = bird => bird.phase !== 'waiting' && bird.phase !== 'away';
+    advance(8);
+    assert.equal(flight.birds.filter(visible).length, 0);
+    let departures = 0, lastExit = -Infinity;
+    const ids = [];
+    for (let frame = 0; frame < 100 * 120; frame++) {
+      const before = flight.birds.find(visible);
       advance(1 / 120);
-      assert.ok(flight.birds.filter(b => b.target).length <= 1);
-      assert.ok(flight.birds.filter(b => b.phase !== 'waiting' && b.phase !== 'away').length <= 2);
-      assert.equal(flight.birds.length, 3);
+      const active = flight.birds.filter(visible);
+      assert.ok(active.length <= 1);
+      if (before && !active.length) { departures++; lastExit = frame; }
+      if (!before && active.length) {
+        assert.ok(frame - lastExit >= (runner ? 19 : 24) * 120);
+        ids.push(active[0].id);
+      }
     }
-    assert.ok(impacts.length >= 3 && impacts.length <= 10);
+    assert.ok(departures >= 2 && departures <= 4);
+    assert.ok(impacts.length >= departures && impacts.length <= departures + 1);
     assert.ok(impacts.every(hit => hit.hit && hit.type === (value < .5 ? 'drop' : 'dive')));
+    assert.deepEqual(ids.slice(0, 2), [0, 1]);
   }
 });
 
@@ -54,15 +65,18 @@ test('locked warnings allow sidesteps, runner lane changes, and braking to avoid
   assert.equal(impacts[0].hit, false);
 });
 
-test('repelling cancels a dive, prevents repeat hits, and lets the same bird return later', () => {
+test('repelling cancels a dive and the next gull waits for the quiet interval', () => {
   const { flight, impacts, advance } = setup(.9);
   while (!flight.birds.some(b => b.target)) advance(1 / 120);
   const bird = flight.birds.find(b => b.target);
   assert.equal(flight.repel(bird), true); assert.equal(flight.repel(bird), false);
   assert.equal(bird.target, null); assert.equal(bird.alive, false);
-  advance(3, { attacks: false }); assert.equal(impacts.length, 0);
-  advance(10, { attacks: false }); assert.equal(bird.alive, false, 'A shooed gull stays away for a while');
-  advance(27, { attacks: false }); assert.equal(bird.alive, true);
+  advance(3); assert.equal(impacts.length, 0);
+  advance(24);
+  assert.ok(flight.birds.every(gull => !gull.alive));
+  advance(9);
+  assert.equal(flight.birds[1].phase, 'approach');
+  assert.equal(bird.alive, false);
 });
 
 test('released droppings survive repelling the bird; reset clears every pending attack', () => {
@@ -76,27 +90,28 @@ test('released droppings survive repelling the bird; reset clears every pending 
   advance(5); assert.equal(impacts.length, 1);
 });
 
-test('blocked ground or a roof prevents attacks through scenery', () => {
+test('a blocked attack makes the gull give up after a few seconds', () => {
   for (const options of [{ canStandAt: () => false }, { lineClear3D: () => false }]) {
     const { flight, impacts, advance } = setup(.1, false, options);
     advance(30);
-    assert.equal(impacts.length, 0); assert.ok(flight.birds.every(b => !b.target));
+    assert.equal(impacts.length, 0);
+    assert.equal(flight.birds[0].phase, 'away');
+    assert.ok(flight.birds.every(bird => !bird.alive && !bird.target));
   }
 });
 
-test('an opening grace period delays attacks while gulls still arrive on schedule', () => {
+test('Harbor grace delays the first sighting as well as the first attack', () => {
   const { flight, player, impacts, advance } = setup(.1);
-  flight.reset(player, false, { attackDelay: 6 });
-  advance(7);
-  assert.equal(flight.birds[0].phase, 'orbit');
-  advance(7);
-  assert.ok(flight.birds.every(bird => !bird.target));
-  assert.equal(impacts.length, 0);
-  advance(5);
-  assert.ok(impacts.some(hit => hit.hit));
+  flight.reset(player, false, { arrivalDelay: 6 });
+  advance(18);
+  assert.ok(flight.birds.every(bird => bird.phase === 'waiting'));
+  advance(1);
+  assert.equal(flight.birds[0].phase, 'approach');
+  advance(8);
+  assert.equal(impacts.length, 1);
   flight.reset(player);
-  advance(10);
-  assert.ok(flight.birds.some(bird => bird.target), 'A later district gets its usual timing');
+  advance(13);
+  assert.equal(flight.birds[0].phase, 'approach');
 });
 
 test('fixed-step flight and attacks agree across frame rates; idle updates consume no game time', () => {
@@ -176,27 +191,25 @@ test('ambient attacks work with the real navigation and scenery on every campaig
         canStandAt: (...args) => world.canStandAt(...args),
         lineClear3D: (...args) => world.lineClear3D(...args), onImpact: event => impacts.push(event) });
       flight.reset(player, definition.mode === 'runner');
-      for (let frame = 0; frame < 16 * 60; frame++) flight.update(1 / 60, player);
+      for (let frame = 0; frame < 29 * 60; frame++) flight.update(1 / 60, player);
       assert.ok(impacts.some(event => event.hit), `${definition.id}: a bird can reach the player in the open`);
     } finally { world.dispose(); }
   }
 });
 
-test('birds arrive separately from the distance and settle before their first attack', () => {
+test('the visitor enters from far away, settles and leaves reserve gulls hidden', () => {
   const { flight, impacts, advance } = setup(.1);
-  assert.ok(flight.birds.every(b => !b.alive && b.phase === 'waiting'));
-  advance(2); assert.ok(flight.birds.every(b => b.phase === 'waiting'));
-  advance(.2);
+  advance(12);
+  assert.ok(flight.birds.every(b => b.phase === 'waiting'));
+  advance(.5);
   assert.equal(flight.birds[0].phase, 'approach');
-  assert.ok(flight.birds[0].z < -80, 'The first visible position is distant, not beside the hero');
-  assert.equal(flight.birds[1].phase, 'waiting');
+  assert.ok(flight.birds[0].z < -80);
   advance(4.5);
   assert.equal(flight.birds[0].phase, 'orbit');
-  assert.equal(flight.birds[1].phase, 'approach');
   assert.ok(flight.birds.every(b => !b.target));
-  advance(1.5);
-  assert.ok(flight.birds.every(b => !b.target));
-  assert.equal(flight.birds[1].phase, 'approach');
+  advance(1.2);
+  assert.ok(flight.birds[0].target);
+  assert.ok(flight.birds.slice(1).every(b => b.phase === 'waiting'));
   assert.equal(impacts.length, 0);
 });
 
@@ -204,25 +217,25 @@ test('visible flight stays continuous through facade avoidance, retreat and re-e
   for (const runner of [false, true]) {
     let wall = false;
     const { flight, player, advance } = setup(.1, runner, { lineClear3D: () => !wall });
-    advance(13, { attacks: false });
-    const bird = flight.birds[0];
+    const bird = flight.birds[0], hidden = phase => phase === 'waiting' || phase === 'away';
+    for (let frame = 0; frame < 24 * 60 && bird.phase !== 'orbit'; frame++) advance(1 / 60);
     assert.equal(bird.phase, 'orbit');
     let repelled = false, sawAway = false, sawReturn = false;
-    const hidden = phase => phase === 'waiting' || phase === 'away';
     for (let frame = 0; frame < 45 * 60; frame++) {
-      wall = frame >= 30 && frame < 90;
-      if (frame === 120) { repelled = flight.repel(bird); assert.equal(repelled, true); }
+      wall = frame >= 15 && frame < 45;
+      if (frame === 60) { repelled = flight.repel(bird); assert.equal(repelled, true); }
       const from = { x: bird.x, y: bird.hitHeight, z: bird.z, phase: bird.phase };
-      flight.update(1 / 60, player, { scroll: runner ? 15 : 0, attacks: false });
+      flight.update(1 / 60, player, { scroll: runner ? 15 : 0 });
       if (!hidden(from.phase) && !hidden(bird.phase)) {
         assert.ok(Math.hypot(bird.x - from.x, bird.hitHeight - from.y, bird.z - from.z) < 1.2, `${from.phase} → ${bird.phase} cannot teleport`);
       }
       if (bird.phase === 'away') sawAway = true;
-      if (sawAway && bird.phase === 'approach' && !sawReturn) {
-        sawReturn = true; assert.ok(bird.z < -80, 'Return begins with a distant approach');
+      const next = flight.birds[1];
+      if (sawAway && next.phase === 'approach' && !sawReturn) {
+        sawReturn = true; assert.ok(next.z < -80, 'Return begins with a distant approach');
       }
     }
-    assert.ok(sawAway && sawReturn && bird.alive);
+    assert.ok(sawAway && sawReturn);
   }
 });
 
@@ -233,7 +246,7 @@ test('retreat is rendered until the bird flies out of the frame instead of a tim
   gulls.reset(player, false);
   const models = scene.children[0].children.filter(node => node.isGroup);
   assert.ok(models.every(model => !model.visible));
-  for (let i = 0; i < 13 * 60; i++) gulls.update(1 / 60, player, { attacks: false });
+  for (let i = 0; i < 17 * 60; i++) gulls.update(1 / 60, player);
   const bird = gulls.birds[0]; gulls.repel(bird);
   for (let i = 0; i < 1.5 * 60; i++) gulls.update(1 / 60, player, { attacks: false });
   assert.equal(models[0].visible, true, 'The old 1.4-second visibility cut is gone');

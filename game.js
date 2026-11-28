@@ -755,7 +755,7 @@ function enterDistrict({ index }) {
   placePlayerAtSpawn();
   sprayTutorial.reset(openingHarbor);
   arenaCameos.reset();
-  seagulls.reset(player, isRunner(), { attackDelay: openingHarbor ? 6 : 0 });
+  seagulls.reset(player, isRunner(), { arrivalDelay: openingHarbor ? 6 : 0 });
   syncLevelUI();
   if (isRunner()) {
     runnerReward.place(index, world.runner.length);
