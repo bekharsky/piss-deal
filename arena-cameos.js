@@ -11,6 +11,8 @@ const MAX_GUESTS = 6;
 const GUEST_SPACING = 5;
 const WALK_CLEARANCE = .66;
 const NOTICE_RANGE = 18;
+const APPROACH_TIME = 3.8;
+const APPROACH_COOLDOWN = 5.5;
 
 // The session owns this small pool of civilians across district changes and restarts.
 export function createArenaCameos(scene, world, random = Math.random) {
@@ -21,7 +23,7 @@ export function createArenaCameos(scene, world, random = Math.random) {
     root.name = `Civilian: ${kind}`; root.add(model); root.visible = false; group.add(root);
     const materials = prepareFadingMaterials(model);
     return { kind, civilian: true, root, model, materials, size: .55, radius: WALK_CLEARANCE, hitHeight: kind === 'stubb' ? 1.6 : 1.45,
-      speed: 3.9 + index * .12, standoff: 2.12 + (index % 4) * .24, linger: 1.9 + (index % 5) * .18, alive: false };
+      speed: 2.65 + (index % 4) * .12, standoff: 2.12 + (index % 4) * .24, linger: 1.9 + (index % 5) * .18, alive: false };
   });
   let disposed = false, running = false, untilArrival = FIRST_ARRIVAL_DELAY;
   let firstArrival = true;
@@ -76,7 +78,7 @@ export function createArenaCameos(scene, world, random = Math.random) {
     const [[x, z], [nextX, nextZ]] = route;
     const heading = Math.atan2(nextX - x, nextZ - z);
     Object.assign(actor, { x, z, alive: true, fleeing: false, approaches: 0, panic: 0, flash: 0, decision: 0, gait: 0, nextJetHit: 0,
-      age: 0, heading, route, waypoint: 1, phase: 'arrival', phaseTime: 0, leaveAt: Infinity, escapeFrom: null,
+      age: 0, heading, route, waypoint: 1, phase: 'arrival', phaseTime: 0, nextApproachAt: 0, leaveAt: Infinity, escapeFrom: null,
       runUntilTrip: 3 + (1 - random()) * 26 });
     actor.root.position.set(actor.x, 0, actor.z); actor.root.rotation.y = actor.heading;
     setModelAppearance(actor.model, actor.materials, 0, 0);
@@ -140,7 +142,9 @@ export function createArenaCameos(scene, world, random = Math.random) {
   }
 
   function approachIfFree(actor) {
-    if (actors.filter(guest => guest.phase === 'approach' || guest.phase === 'watch').length >= 2) return false;
+    if (actor.age < actor.nextApproachAt
+      || actors.some(guest => guest.phase === 'approach' || guest.phase === 'watch')) return false;
+    actor.nextApproachAt = actor.age + APPROACH_TIME + APPROACH_COOLDOWN;
     actor.leaveAt = Math.min(actor.leaveAt, actor.age + 19 + 3 * actor.linger);
     changePhase(actor, 'approach');
     return true;
@@ -174,8 +178,8 @@ export function createArenaCameos(scene, world, random = Math.random) {
         } else if (actor.phaseTime > 5) beginDeparture(actor);
         break;
       case 'approach': {
-        if (distance > NOTICE_RANGE + 5) {
-          changePhase(actor, 'lookout');
+        if (actor.phaseTime >= APPROACH_TIME || distance > NOTICE_RANGE + 5) {
+          changePhase(actor, 'retreat');
           break;
         }
         const sight = world.lineClear(actor.x, actor.z, player.x, player.z, actor.radius);
@@ -183,14 +187,15 @@ export function createArenaCameos(scene, world, random = Math.random) {
         else {
           const direction = sight ? { x: dx, z: dz } : world.chase(actor.x, actor.z, player.x, player.z);
           const length = Math.hypot(direction.x, direction.z);
-          const step = Math.min(actor.speed * .98 * dt, sight ? distance - gap : length);
+          const speed = player.skateTimer > 0 ? Math.min(actor.speed, 2.1) : actor.speed;
+          const step = Math.min(speed * dt, sight ? distance - gap : length);
           if (length > .01) moveWithRoom(actor, player, direction.x / length * step, direction.z / length * step);
         }
         break;
       }
       case 'watch':
-        if (distance > gap + .65) changePhase(actor, 'approach');
-        else if (distance < player.radius + actor.size + .55 || actor.phaseTime >= actor.linger) changePhase(actor, 'retreat');
+        if (distance > gap + .65 || distance < player.radius + actor.size + .55
+          || actor.phaseTime >= actor.linger) changePhase(actor, 'retreat');
         break;
       case 'retreat':
         if (actor.phaseTime >= .95 || (distance > 10 && actor.phaseTime >= .7)) changePhase(actor, 'lookout');

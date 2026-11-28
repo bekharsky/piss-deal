@@ -1,4 +1,5 @@
-import { arenaBalance, spreadArenaPoints } from './arena-layout.js';
+import { balanceSpeech } from './speech-layout.js';
+import { arenaBalance, placeArenaPatrols, spreadArenaPoints } from './arena-layout.js';
 import { bindShareButtons } from './share.js';
 import * as THREE from 'three';
 import { createHero, animateHero, animateSkating, HERO_HEIGHT, HERO_BASE_HEIGHT } from './hero.js';
@@ -18,6 +19,7 @@ import { createSleighAssembly } from './sleigh-assembly.js';
 import { createSleighCache, randomSleighCachePoint, spacedGuardPosts } from './sleigh-search.js';
 import { createArenaBoosts } from './arena-boosts.js';
 import { loadEnemyModels, createEnemy, animateEnemy, disposeEnemy } from './enemies.js';
+import { maxGroundSprayRange } from './liquid.js';
 import { createSpraySystem } from './spray-system.js';
 import { createBiteEffects } from './bites.js';
 import { createBurstEffects } from './burst-effects.js';
@@ -105,7 +107,34 @@ const CAMEO_LINES = [
   'We’ll review the matter in due course',
   'We’ll consider the appropriate steps',
 ];
+const cameoBubbles = CAMEO_LINES.map(line => {
+  const bubble = cameoSpeechTemplate.content.firstElementChild.cloneNode(true);
+  bubble.setAttribute('aria-label', line);
+  cameoSpeechTemplate.before(bubble);
+  return { line, bubble, halfWidth: 0 };
+});
+const speechMeasure = document.createElement('canvas').getContext('2d');
 let nextLine = 0;
+
+function prepareCameoSpeech(width) {
+  const style = getComputedStyle(cameoBubbles[0].bubble);
+  const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+  const limit = Math.max(1, Math.min(parseFloat(style.getPropertyValue('--speech-width')),
+    width - parseFloat(style.getPropertyValue('--speech-margin'))));
+  speechMeasure.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+  const measure = text => speechMeasure.measureText(text).width;
+  for (const entry of cameoBubbles) {
+    const rows = balanceSpeech(entry.line, Math.max(1, limit - padding - 1), measure);
+    const bubbleWidth = Math.min(limit, Math.ceil(Math.max(...rows.map(measure)) + padding + 1));
+    entry.bubble.style.width = `${bubbleWidth}px`;
+    entry.halfWidth = bubbleWidth / 2;
+    entry.bubble.replaceChildren(...rows.map(text => {
+      const row = document.createElement('span');
+      row.textContent = text;
+      return row;
+    }));
+  }
+}
 const toast = document.querySelector('#toast');
 const encounterHint = document.querySelector('#encounter-hint');
 const sprayTutorial = createSprayTutorial(encounterHint);
@@ -283,8 +312,10 @@ const stream = createSpraySystem(scene, world, hitEnemy, streamOptions);
 
 const enemies = [];
 const arenaCameos = createArenaCameos(scene, world);
+const sprayOrigin = new THREE.Vector3();
+const getSprayRange = () => maxGroundSprayRange(player.rig.emitter.getWorldPosition(sprayOrigin).y, streamOptions.scale);
 const arenaCombat = createArenaCombat({
-  world, player, enemies, animateEnemy,
+  world, player, enemies, animateEnemy, getSprayRange,
   onBite(enemy) {
     recordHealthLost(1); showBite(enemy); blip(115, .12);
     if (player.hp <= 0) { endGame(); return false; }
@@ -436,7 +467,7 @@ async function prepareGraphics(root = scene) {
 
 function updateCameoSpeech() {
   if (!playing || pauseDialog.open || gameInterlude()) {
-    for (const { bubble } of cameoSpeeches.values()) bubble.hidden = true;
+    for (const { entry } of cameoSpeeches.values()) entry.bubble.hidden = true;
     return;
   }
   const runner = isRunner();
@@ -448,7 +479,7 @@ function updateCameoSpeech() {
 
   for (const [actor, speech] of cameoSpeeches) {
     if (!actor.alive || (runner ? actor !== runnerGuest : actor.approaches === 0)) {
-      speech.bubble.remove();
+      speech.entry.bubble.hidden = true;
       cameoSpeeches.delete(actor);
     }
   }
@@ -457,19 +488,17 @@ function updateCameoSpeech() {
     const previous = cameoSpeeches.get(actor);
     if (previous && previous.approach === actor.approaches) continue;
     if (!runner && (!inEncounter(actor) || actor.fleeing || gameTime < actor.nextSpeechAt)) continue;
-    previous?.bubble.remove();
-    const bubble = cameoSpeechTemplate.content.firstElementChild.cloneNode(true);
-    const line = CAMEO_LINES[nextLine];
-    nextLine = (nextLine + 1) % CAMEO_LINES.length;
-    bubble.textContent = line;
-    bubble.setAttribute('aria-label', line);
-    cameoSpeechTemplate.before(bubble);
-    cameoSpeeches.set(actor, { bubble, line, approach: actor.approaches, start: null });
+    if (previous) previous.entry.bubble.hidden = true;
+    const active = new Set([...cameoSpeeches.values()].filter(speech => speech !== previous).map(speech => speech.entry));
+    while (active.has(cameoBubbles[nextLine])) nextLine = (nextLine + 1) % cameoBubbles.length;
+    const entry = cameoBubbles[nextLine];
+    nextLine = (nextLine + 1) % cameoBubbles.length;
+    cameoSpeeches.set(actor, { entry, approach: actor.approaches, start: null });
   }
   if (!cameoSpeeches.size) return;
   const w = viewWidth, h = viewHeight;
   for (const [actor, speech] of cameoSpeeches) {
-    const { bubble, line } = speech;
+    const { bubble, halfWidth } = speech.entry;
     const canFinishLine = speech.start !== null && actor.phase === 'lookout';
     if ((!runner && (actor.fleeing || (!inEncounter(actor) && !canFinishLine)))
       || (speech.start !== null && gameTime - speech.start >= 4)) {
@@ -491,12 +520,8 @@ function updateCameoSpeech() {
       if (!runner) actor.nextSpeechAt = gameTime + 6 + 2 * CAMEO_KINDS.indexOf(actor.kind) / (CAMEO_KINDS.length - 1);
     }
     bubble.hidden = false;
-    if (speech.viewWidth !== w) {
-      speech.viewWidth = w;
-      speech.halfWidth = bubble.getBoundingClientRect().width / 2;
-    }
     const screenX = (x + 1) * w / 2, screenY = (1 - y) * h / 2;
-    const inset = speech.halfWidth + 8;
+    const inset = halfWidth + 8;
     const bubbleX = THREE.MathUtils.clamp(screenX, inset, w - inset);
     bubble.style.transform = `translate3d(${bubbleX}px, ${screenY - 10}px, 0) translate(-50%, -100%)`;
     bubble.style.setProperty('--speech-tail-x', `${screenX - bubbleX}px`);
@@ -505,7 +530,7 @@ function updateCameoSpeech() {
 
 function syncLevelUI() {
   const runner = isRunner();
-  for (const { bubble } of cameoSpeeches.values()) bubble.remove();
+  for (const { entry } of cameoSpeeches.values()) entry.bubble.hidden = true;
   cameoSpeeches.clear();
   toast.hidden = runner;
   gameShell.classList.toggle('runner-mode', runner);
@@ -558,6 +583,8 @@ async function loadModels() {
     enemyPrograms.visible = false;
     enemyPrograms.add(createEnemy('goose', 1).root);
     scene.add(enemyPrograms);
+    await document.fonts.load('650 15px Inter');
+    prepareCameoSpeech(viewWidth);
     status.textContent = 'Preparing the graphics…';
     await sleighAssembly.prepare(renderer);
     await prepareGraphics();
@@ -592,7 +619,6 @@ function makeEnemy(point, { guard = false, berserk = false, arrival = null } = {
   enemy.home = point;
   enemy.guardPost = guard;
   const pressure = Math.max(0, arenaStrength - 1);
-  enemy.noticeRange = (berserk ? 14 : 8) + pressure * .85;
   enemy.interestGrace = (berserk ? 14 : 7) + pressure * 1.25;
   enemy.leash = (berserk ? 34 : guard ? 17 : 22) + pressure * 2;
   enemy.aggression = 1 + pressure * .09;
@@ -742,14 +768,13 @@ function enterDistrict({ index }) {
     sleighCache.place(cache, index);
     const posts = spacedGuardPosts(world, cache, arenaEncounter.guards);
     for (const post of posts) makeEnemy(post, { guard: true });
-    const patrols = spreadArenaPoints(world, arenaEncounter.patrols, [player, cache, ...posts],
-      point => Math.hypot(point.x - player.x, point.z - player.z) > 15 + (arenaStrength - 1) * .85
-        && Math.hypot(point.x - cache.x, point.z - cache.z) > 9);
-    const leaders = district.id === 'harbor' && arenaStrength === 1 ? 1 : Math.min(4, 1 + arenaStrength);
-    const patrolOffset = Math.floor(Math.random() * patrols.length);
-    for (const [slot, patrol] of patrols.entries()) {
-      makeEnemy(patrol, { berserk: (slot + patrolOffset) % patrols.length < leaders });
-    }
+    const range = getSprayRange();
+    const patrols = placeArenaPatrols(world, arenaEncounter.patrols, player, cache, posts, range);
+    const leaders = openingHarbor ? 1 : Math.min(4, 1 + arenaStrength);
+    const leaderSites = patrols.filter(point => Math.hypot(point.x - player.x, point.z - player.z) > range * 1.5 + .9);
+    const leaderOffset = Math.floor(Math.random() * leaderSites.length);
+    const aggressiveSites = new Set([...leaderSites.slice(leaderOffset), ...leaderSites.slice(0, leaderOffset)].slice(0, leaders));
+    for (const patrol of patrols) makeEnemy(patrol, { berserk: aggressiveSites.has(patrol) });
     resetArenaBonuses(cache);
   }
   if (changedMap && world.root === preparedDistrict) preparedDistrict = null;
@@ -1387,6 +1412,7 @@ function resize() {
   renderer.setSize(width, height, false);
   cameraRig.resize(width, height, window.matchMedia('(pointer: coarse)').matches);
   if (!playing && (!startScreen.classList.contains('hidden') || !missionScreen.hidden)) frameMenuPreview();
+  prepareCameoSpeech(width);
   sleighAssembly.resize(width, height);
   intro?.resize(width, height);
 }

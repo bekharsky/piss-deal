@@ -11,7 +11,7 @@ registerHooks({
   }
 });
 const THREE = await import('three');
-const { createLiquidStream } = await import('../liquid.js');
+const { createLiquidStream, maxGroundSprayRange } = await import('../liquid.js');
 const { ENEMY_HEALTH } = await import('../waves.js');
 const { createEnemy, loadEnemyModels } = await import('../enemies.js');
 
@@ -35,6 +35,11 @@ function setup(refraction = true, options = {}) {
   };
   return { stream, surface, droplets, advance, hits, impacts };
 }
+
+test('maximum ground spray range matches the fully charged landing marker', () => {
+  const { advance } = setup(false, { scale: 1.5 });
+  assert.equal(advance(90, true).range, maxGroundSprayRange(1.23, 1.5));
+});
 
 test('empty liquid stays hidden without scheduling empty buffer uploads', () => {
   const { surface, droplets, advance } = setup();

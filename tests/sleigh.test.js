@@ -6,7 +6,7 @@ import { createSleighParts } from '../models/sleigh.js';
 import { createSleighAssembly } from '../sleigh-assembly.js';
 import { createSleighIntro } from '../sleigh-intro.js';
 import { randomSleighCachePoint, sleighGuardPosts, spacedGuardPosts } from '../sleigh-search.js';
-import { arenaBalance, spreadArenaPoints } from '../arena-layout.js';
+import { arenaBalance, placeArenaPatrols } from '../arena-layout.js';
 import { maps } from '../maps/index.js';
 import { createGameCamera } from '../world/game-camera.js';
 
@@ -77,18 +77,18 @@ test('each arena fills separate guard posts and distributes patrols away from th
           const cache = randomSleighCachePoint(world, player, .85, view.camera, balance.guards);
           assert.ok(cache, district.id);
           const posts = spacedGuardPosts(world, cache, balance.guards);
-          assert.equal(posts.length, [3, 4, 5, 5][index], district.id);
+          assert.equal(posts.length, [4, 5, 6, 6][index], district.id);
           for (const [i, post] of posts.entries()) {
             assert.ok(world.canStandAt(post.x, post.z, .75));
             for (const other of posts.slice(0, i)) assert.ok(Math.hypot(post.x - other.x, post.z - other.z) >= 2.6);
           }
           const away = (point, from, radius) => Math.hypot(point.x - from.x, point.z - from.z) > radius;
-          const patrols = spreadArenaPoints(world, balance.patrols, [player, cache, ...posts],
-            point => away(point, player, 15 + (strength - 1) * .85) && away(point, cache, 9));
+          const patrols = placeArenaPatrols(world, balance.patrols, player, cache, posts, 8.2);
+          assert.ok(patrols.some((point, i) => patrols.slice(i + 1).some(other => !away(point, other, 3))));
           assert.equal(patrols.length, balance.patrols, district.id);
           for (const [i, point] of patrols.entries()) {
             assert.ok(world.canStandAt(point.x, point.z, .75));
-            for (const other of patrols.slice(0, i)) assert.ok(away(point, other, 3));
+            for (const other of patrols.slice(0, i)) assert.ok(away(point, other, 2.2));
           }
         }
       }

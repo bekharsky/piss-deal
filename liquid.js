@@ -21,6 +21,14 @@ const RING_POINTS = Array.from({ length: SIDES }, (_, i) => {
   return [Math.cos(angle), Math.sin(angle)];
 });
 
+function flightTime(height, verticalSpeed, groundHeight) {
+  return (verticalSpeed + Math.sqrt(verticalSpeed ** 2 + 2 * GRAVITY * Math.max(0, height - groundHeight))) / GRAVITY;
+}
+
+export function maxGroundSprayRange(emitterHeight, scale = 1) {
+  return MAX_SPEED * flightTime(emitterHeight, MAX_LIFT, RADIUS * scale + .005);
+}
+
 // Flight, rendering, and damage all use the same parcels of liquid. Once a
 // parcel leaves the emitter, turning the character cannot redirect it.
 export function createLiquidStream(scene, city, onHit, { scale = 1, refraction = true, getHitTime = null, showLandingMarker = true } = {}) {
@@ -92,10 +100,6 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, refraction =
     scene.add(landingMarker);
   }
 
-  function flightTime(height, verticalSpeed) {
-    return (verticalSpeed + Math.sqrt(verticalSpeed * verticalSpeed + 2 * GRAVITY * Math.max(0, height - groundHeight))) / GRAVITY;
-  }
-
   function setPressure() {
     state.charge = THREE.MathUtils.clamp(heldTime / CHARGE_TIME, 0, 1);
     const pressure = THREE.MathUtils.smoothstep(state.charge, 0, 1);
@@ -118,7 +122,7 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, refraction =
   }
 
   function updateLandingMarker(firing) {
-    const duration = flightTime(origin.y, launchVelocity.y);
+    const duration = flightTime(origin.y, launchVelocity.y, groundHeight);
     state.range = Math.hypot(launchVelocity.x, launchVelocity.z) * duration;
     state.blocked = false;
     if (state.airborne) { landingMarker.visible = false; return; }
@@ -376,7 +380,7 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, refraction =
           position.y -= 0.5 * GRAVITY * age * age;
           velocity.y -= GRAVITY * age;
           if (parcels.length >= MAX_PARCELS) parcels.shift();
-          const breakupTime = Math.max(0.18, flightTime(emissionOrigin.y, launchVelocity.y) * 0.78);
+          const breakupTime = Math.max(0.18, flightTime(emissionOrigin.y, launchVelocity.y, groundHeight) * 0.78);
           parcels.push({ position, previous: position.clone(), velocity, charge: state.charge, age, id: ++sequence, batch, breakupTime });
         }
       }

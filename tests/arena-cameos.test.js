@@ -76,7 +76,7 @@ test('a politician repeatedly runs up, watches the hero, and backs off without c
     const approaches = guest.approaches;
     cameos.update(1 / 60, player, { x: 20, z: -5 });
     const engaging = cameos.actors.filter(actor => actor.phase === 'approach' || actor.phase === 'watch');
-    assert.ok(engaging.length <= 2);
+    assert.ok(engaging.length <= 1);
     if (guest.phase !== phase) {
       phases.push(guest.phase);
       if (guest.phase === 'approach') approachFrames.push(frame);
@@ -90,7 +90,7 @@ test('a politician repeatedly runs up, watches the hero, and backs off without c
   }
   assert.deepEqual(phases.slice(0, 4), ['approach', 'watch', 'retreat', 'lookout']);
   assert.ok(phases.slice(4).includes('approach'));
-  assert.ok(approachFrames[1] - approachFrames[0] < 6 * 60, 'The same guest comes back within six seconds');
+  assert.ok(approachFrames[1] - approachFrames[0] >= 9 * 60, 'The guest waits before approaching again');
   assert.equal(player.hp, 5);
   cameos.dispose();
 });
@@ -265,4 +265,20 @@ test('the first politician runs into view within four seconds on each arena', ()
     assert.equal(met, true, map.id);
   }
   cameos.dispose(); world.dispose();
+});
+
+test('a politician caps the approach speed while the player skates away', () => {
+  const { player, cameos } = fixture();
+  player.z = 7;
+  player.skateTimer = 8;
+  const guest = cameos.actors[0];
+  for (let i = 0; i < 60 && guest.phase !== 'approach'; i++) cameos.update(1 / 60, player);
+  assert.equal(guest.phase, 'approach');
+  for (let i = 0; i < 40; i++) {
+    player.z += 7.2 / 60;
+    const { x, z } = guest;
+    cameos.update(1 / 60, player);
+    assert.ok(Math.hypot(guest.x - x, guest.z - z) <= 2.1 / 60 + 1e-8);
+  }
+  cameos.dispose();
 });

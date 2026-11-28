@@ -3,14 +3,14 @@
 const PACK_RADIUS = 9;
 const PACK_SLOTS = 4;
 
-function updateAwareness(world, player, enemies, dt) {
+function updateAwareness(world, player, enemies, dt, sprayRange) {
   const leaders = [];
   for (const enemy of enemies) {
     if (!enemy.alive || enemy.arrival || !enemy.home) continue;
     const distance = Math.hypot(player.x - enemy.x, player.z - enemy.z);
     const fromHome = Math.hypot(player.x - enemy.home.x, player.z - enemy.home.z);
     const withinTerritory = fromHome <= enemy.leash;
-    const visible = withinTerritory && distance <= enemy.noticeRange
+    const visible = withinTerritory && distance <= (sprayRange == null ? enemy.noticeRange : sprayRange * (enemy.berserk ? 1.5 : 1))
       && world.lineClear(enemy.x, enemy.z, player.x, player.z, .15);
     enemy.interest = visible ? enemy.interestGrace
       : withinTerritory ? Math.max(0, enemy.interest - dt) : 0;
@@ -69,13 +69,13 @@ function ease(value) {
   return t * t * (3 - 2 * t);
 }
 
-export function createArenaCombat({ world, player, enemies, animateEnemy, onBite }) {
+export function createArenaCombat({ world, player, enemies, animateEnemy, onBite, getSprayRange }) {
   return {
     update(dt, time, playerDeltaX = 0, playerDeltaZ = 0) {
       const travel = Math.hypot(playerDeltaX, playerDeltaZ);
       const running = travel > 0 ? Math.min(1, Math.max(0, (travel / (dt * player.speed) - .68) / .24)) : 0;
       world.routeTo(player.x, player.z);
-      updateAwareness(world, player, enemies, dt);
+      updateAwareness(world, player, enemies, dt, getSprayRange?.());
       for (const enemy of enemies) {
         if (!enemy.alive) continue;
         if (enemy.arrival) {

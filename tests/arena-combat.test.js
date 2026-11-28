@@ -3,12 +3,12 @@ import test from 'node:test';
 import { createArenaCombat } from '../arena-combat.js';
 
 const enemy = (x = 0) => ({ x, z: 0, alive: true, size: .5, speed: 1, attack: 0, hit: 0, root: { rotation: {}, position: { set() {} } } });
-function fixture(enemies, hp = 5) {
+function fixture(enemies, hp = 5, getSprayRange) {
   const player = { x: 0, z: 0, radius: .7, hp, invulnerable: 0 };
   const animated = [], bites = [], moves = [];
   const world = { routeTo() {}, lineClear: () => true, chase: () => ({ x: -1, z: 0 }),
     move(actor, x, z) { moves.push(actor); actor.x += x; actor.z += z; } };
-  const combat = createArenaCombat({ world, player, enemies,
+  const combat = createArenaCombat({ world, player, enemies, getSprayRange,
     animateEnemy: actor => animated.push(actor),
     onBite: actor => { bites.push(actor); return player.hp > 0; } });
   return { combat, player, world, animated, bites, moves };
@@ -151,4 +151,13 @@ test('an aggressive goose recruits visible patrols into distinct slots and leave
   player.x = -30;
   combat.update(1 / 60, 1);
   assert.ok(!left.packLeader && !right.packLeader);
+});
+
+test('detection matches max spray range and aggressive geese see half as far again', () => {
+  for (const [distance, berserk, notices] of [[8, false, true], [8.01, false, false], [12, true, true], [12.01, true, false]]) {
+    const bird = { ...enemy(distance), home: { x: distance, z: 0 }, berserk, leash: 25, interest: 0, interestGrace: 3 };
+    const { combat } = fixture([bird], 5, () => 8);
+    combat.update(1 / 60, 0);
+    assert.equal(bird.interest > 0, notices);
+  }
 });
