@@ -3,12 +3,12 @@ import test from 'node:test';
 import { createArenaCombat } from '../arena-combat.js';
 
 const enemy = (x = 0) => ({ x, z: 0, alive: true, size: .5, speed: 1, attack: 0, hit: 0, root: { rotation: {}, position: { set() {} } } });
-function fixture(enemies, hp = 5, getSprayRange) {
+function fixture(enemies, hp = 5, getSprayRange, onAttack, onChase) {
   const player = { x: 0, z: 0, radius: .7, hp, invulnerable: 0 };
   const animated = [], bites = [], moves = [];
   const world = { routeTo() {}, lineClear: () => true, chase: () => ({ x: -1, z: 0 }),
     move(actor, x, z) { moves.push(actor); actor.x += x; actor.z += z; } };
-  const combat = createArenaCombat({ world, player, enemies, getSprayRange,
+  const combat = createArenaCombat({ world, player, enemies, getSprayRange, onAttack, onChase,
     animateEnemy: actor => animated.push(actor),
     onBite: actor => { bites.push(actor); return player.hp > 0; } });
   return { combat, player, world, animated, bites, moves };
@@ -29,6 +29,38 @@ test('a fatal bite stops the step before later enemies can move or animate', () 
   const f = fixture([enemy(), enemy(5)], 1);
   assert.equal(f.combat.update(1 / 60, 1), false);
   assert.equal(f.player.hp, 0); assert.equal(f.moves.length, 0); assert.equal(f.animated.length, 0);
+});
+
+test('a goose attack can sound without landing a bite and does not repeat each frame', () => {
+  const bird = enemy(1), attacks = [];
+  const { combat, player, bites } = fixture([bird], 5, undefined, attacker => attacks.push(attacker));
+  player.invulnerable = 1;
+  combat.update(.1, 1);
+  combat.update(.1, 1.1);
+  assert.deepEqual(attacks, [bird]);
+  assert.deepEqual(bites, []);
+  player.invulnerable = 0;
+  combat.update(.1, 1.2);
+  assert.deepEqual(attacks, [bird, bird]);
+  assert.deepEqual(bites, [bird]);
+});
+
+test('a goose hisses as soon as it runs, repeats at intervals, and goes quiet when it stops', () => {
+  const bird = enemy(12), calls = [];
+  const { combat, world } = fixture([bird], 5, undefined, undefined, distance => calls.push(distance));
+  combat.update(.1, .1);
+  assert.deepEqual(calls, [12]);
+  for (let step = 2; step <= 27; step++) combat.update(.1, step / 10);
+  assert.equal(calls.length, 1);
+  combat.update(.1, 2.8);
+  assert.equal(calls.length, 2);
+
+  world.chase = () => ({ x: 0, z: 0 });
+  combat.update(.1, 2.9);
+  assert.equal(calls.length, 2);
+  world.chase = () => ({ x: -1, z: 0 });
+  combat.update(.1, 3);
+  assert.equal(calls.length, 3);
 });
 
 test('one guard spotting the hero alerts the other guards in the same step', () => {

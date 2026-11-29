@@ -15,6 +15,7 @@ const { kamppiSquareMap } = await import('../maps/kamppi-square.js');
 const { maps, mapOrder } = await import('../maps/index.js');
 const { createCampaign, createWaveDirector } = await import('../waves.js');
 const { createMapManager } = await import('../world/map-manager.js');
+const { createArenaBoosts } = await import('../arena-boosts.js');
 
 test('Kamppi follows Baana, supports direct/debug starts and retains normal difficulty', () => {
   const campaign = createCampaign(maps.map(map => map.id));
@@ -82,6 +83,26 @@ test('both hidden Lasipalatsi passages connect the courtyard to the tram street'
       assert.ok(through(3.85).length > 0, 'The model retains its lintel');
     }
   } finally { map.dispose(); }
+});
+
+test('each Lasipalatsi passage has a reachable goose perch and one collectable bonus under its roof', () => {
+  const map = kamppiSquareMap.create(), boosts = createArenaBoosts(new THREE.Scene(), map);
+  try {
+    assert.equal(kamppiSquareMap.passageAmbushes.length, 2);
+    for (const { goose, bonus } of kamppiSquareMap.passageAmbushes) {
+      assert.deepEqual(map.pickupPoint(goose, .65), goose);
+      assert.ok(Math.hypot(goose.x - bonus.x, goose.z - bonus.z) > 2);
+      assert.ok(!map.lineClear3D({ ...bonus, y: 5 }, { ...bonus, y: .3 }));
+      boosts.add(bonus.kind, bonus);
+      const collected = [];
+      const player = { x: bonus.x, z: bonus.z - .6, radius: .736 };
+      for (let i = 0; i < 2; i++) boosts.update(1 / 60, player, kind => collected.push(kind));
+      assert.deepEqual(collected, [bonus.kind]);
+    }
+  } finally {
+    boosts.dispose();
+    map.dispose();
+  }
 });
 
 test('the chapel is left of the mall and Kasarmi, Lasipalatsi and tram form successive districts', () => {

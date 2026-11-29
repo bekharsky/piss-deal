@@ -17,6 +17,10 @@ export const kamppiSquareMap = {
   spawn: { x: -20, z: 34, heading: Math.atan2(3, 1) },
   bounds: { minX: -43, maxX: 43, minZ: -43, maxZ: 68.5 },
   openingCameoRoute: [[-17, 28], [-19.2, 33]],
+  passageAmbushes: LASIPALATSI_PASSAGES.map(({ x }) => ({
+    goose: { x: x + Math.sign(x) * 1.25, z: 53.4 },
+    bonus: { x, z: 51.3, kind: x < 0 ? 'skates' : 'battery' },
+  })),
   // Hidden entrances lead into and around Narinkkatori.
   pedestrianRoutes: [
     [[-16, 12], [-13, 8], [-10, 7], [-6, 4], [2, 3.5]],

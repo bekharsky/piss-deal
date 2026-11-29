@@ -79,7 +79,7 @@ function ease(value) {
   return t * t * (3 - 2 * t);
 }
 
-export function createArenaCombat({ world, player, enemies, animateEnemy, onBite, getSprayRange }) {
+export function createArenaCombat({ world, player, enemies, animateEnemy, onBite, getSprayRange, onAttack, onChase }) {
   return {
     update(dt, time, playerDeltaX = 0, playerDeltaZ = 0) {
       const travel = Math.hypot(playerDeltaX, playerDeltaZ);
@@ -147,6 +147,9 @@ export function createArenaCombat({ world, player, enemies, animateEnemy, onBite
         const chaseSpeed = enemy.speed * (activeBerserk ? 1.4 : packFollowing ? 1.26 : 1) * aggression;
         const biteReach = enemy.size + player.radius + .14;
         const attacking = !returning && !packTarget && distance <= biteReach && world.lineClear(enemy.x, enemy.z, player.x, player.z, .1);
+        const landingBite = attacking && enemy.attack <= 0 && player.invulnerable <= 0;
+        if (attacking && (!enemy.attacking || landingBite)) onAttack?.(enemy);
+        enemy.attacking = attacking;
         let heading = Math.atan2(vx, vz);
         let speed = 0;
         if (!attacking) {
@@ -186,11 +189,20 @@ export function createArenaCombat({ world, player, enemies, animateEnemy, onBite
             heading = enemy.root.rotation.y ?? heading;
           }
           enemy.root.position.set(enemy.x, 0, enemy.z);
-        } else if (enemy.attack <= 0 && player.invulnerable <= 0) {
+        } else if (landingBite) {
           player.hp--;
           player.invulnerable = 1.3;
           enemy.attack = 1.2 / aggression;
           if (onBite(enemy) === false) return false;
+        }
+        if (!returning && speed > .05) {
+          enemy.chaseCallIn = (enemy.chaseCallIn ?? 0) - dt;
+          if (enemy.chaseCallIn <= 0) {
+            onChase?.(distance);
+            enemy.chaseCallIn = 2.7;
+          }
+        } else {
+          enemy.chaseCallIn = 0;
         }
         const yaw = enemy.root.rotation.y ?? heading;
         const angle = Math.atan2(Math.sin(heading - yaw), Math.cos(heading - yaw));

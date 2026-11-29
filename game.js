@@ -41,6 +41,7 @@ import { createLeaderboard } from './leaderboard.js';
 import { createVictoryFlight } from './victory-flight.js';
 import { calculateDistrictScore, districtPaceSeconds } from './campaign-score.js';
 import { mountHolidayScreens } from './screen-ui.js';
+import { createGameAudio } from './game-audio.js';
 
 // World metres; the hero keeps the same physical size across every map.
 const HERO_SCALE = HERO_HEIGHT / HERO_BASE_HEIGHT;
@@ -54,6 +55,8 @@ let soundEnabled = false;
 try {
   soundEnabled = localStorage.getItem('golden-blast-sound') === 'true';
 } catch { /* Settings still work when browser storage is unavailable. */ }
+const gameAudio = createGameAudio();
+const { blip } = gameAudio;
 
 const canvas = document.querySelector('#game');
 mountHolidayScreens(document);
@@ -255,7 +258,6 @@ const player = {
   powerTimer: 0,
   skateTimer: 0,
   skateBlend: 0,
-  fireTimer: 0,
   tapTimer: 0,
   mouseTap: false,
   upwardTap: false,
@@ -308,8 +310,10 @@ const sprayOrigin = new THREE.Vector3();
 const getSprayRange = () => maxGroundSprayRange(player.rig.emitter.getWorldPosition(sprayOrigin).y, streamOptions.scale);
 const arenaCombat = createArenaCombat({
   world, player, enemies, animateEnemy, getSprayRange,
+  onChase: gameAudio.gooseHiss,
+  onAttack: gameAudio.gooseAttack,
   onBite(enemy) {
-    recordHealthLost(1); showBite(enemy); blip(115, .12);
+    recordHealthLost(1); showBite(enemy);
     if (player.hp <= 0) { endGame(); return false; }
     return true;
   },
@@ -322,6 +326,7 @@ const arenaBoosts = createArenaBoosts(scene, world);
 const sprayAim = createSprayAim();
 const sprayTargets = [];
 const seagulls = createSeagulls(scene, world, {
+  onCall: gameAudio.gull,
   onRepel(bird) { burst(bird.x, bird.hitHeight, bird.z, '#f4f1df', 8); blip(620, .05); },
   onImpact(impact) {
     if (impact.type === 'drop' || impact.hit) burst(impact.x, impact.y, impact.z, impact.type === 'drop' ? '#eee9cf' : '#e85e55', 12, null, 2);
@@ -376,7 +381,6 @@ const FINISH_HOLD = .85;
 const CRASH_HOLD = .45;
 let runnerArrival = 0;
 let runnerCrash = 0;
-let audioContext = null;
 let renderingReady = false;
 let preparedDistrict = null;
 const frameClock = createFrameClock();
@@ -385,7 +389,8 @@ const runnerSession = createRunnerSession({
   world, player, cameraRig, seagulls, medkits, touchControls, keys,
   heroHeight: HERO_HEIGHT, heroScale: HERO_SCALE,
   isPlaying: () => playing,
-  onImpact({ x, z }, fatal) {
+  onImpact({ x, z, kind }, fatal) {
+    if (kind === 'goose') gameAudio.gooseAttack();
     burst(x, HERO_HEIGHT * (fatal ? .32 : .42), z, 0xff343e, fatal ? 72 : 40, null, fatal ? 2.7 : 1.8);
   },
   onCrash() {
@@ -508,6 +513,7 @@ function updateCameoSpeech() {
     // Off-screen time shouldn't use up a line before the player sees it.
     if (speech.start === null) {
       speech.start = gameTime;
+      gameAudio.chatter(CAMEO_KINDS.indexOf(actor.kind));
       if (!runner) actor.nextSpeechAt = gameTime + 6 + 2 * CAMEO_KINDS.indexOf(actor.kind) / (CAMEO_KINDS.length - 1);
     }
     bubble.hidden = false;
@@ -654,7 +660,8 @@ function reinforceGeese() {
   if (searchTime < nextGooseArrival) return;
   nextGooseArrival = searchTime + arenaEncounter.arrivalInterval + Math.random() * 8;
   const alive = enemies.filter(enemy => enemy.alive);
-  const limit = arenaEncounter.guards + arenaEncounter.patrols + 3;
+  const ambushCount = itinerary[levelIndex].passageAmbushes?.length ?? 0;
+  const limit = arenaEncounter.guards + arenaEncounter.patrols + ambushCount + 3;
   let remaining = Math.min(arenaStrength >= 3 ? 3 : 2, limit - alive.length);
   if (remaining <= 0) return;
   world.routeTo(player.x, player.z);
@@ -682,14 +689,14 @@ function reinforceGeese() {
   if (!landings.length) nextGooseArrival = searchTime + 9;
 }
 
-function resetArenaBonuses(cache) {
+function resetArenaBonuses(cache, reserved) {
   arenaBonusNumber = 0;
   nextArenaBonus = 32;
   arenaBonusSites.length = 0;
   arenaBonusSites.push(cache);
   const kinds = ['medkit', 'medkit', 'medkit', 'battery', 'battery', 'skates'];
   world.routeTo(player.x, player.z);
-  const sites = spreadArenaPoints(world, kinds.length, [player, cache],
+  const sites = spreadArenaPoints(world, kinds.length, [player, cache, ...reserved],
     point => Math.hypot(point.x - player.x, point.z - player.z) > 5, player.radius + .12);
   medkits.reset(player, []);
   arenaBoosts.clear();
@@ -764,7 +771,10 @@ function enterDistrict({ index }) {
   } else {
     arenaEncounter = arenaBalance(district, arenaStrength);
     nextGooseArrival = arenaEncounter.firstArrival + Math.random() * 7;
-    const guardFits = point => Math.hypot(point.x - player.x, point.z - player.z) > OPENING_GOOSE_RADIUS + 1;
+    const ambushes = district.passageAmbushes ?? [];
+    const reserved = ambushes.flatMap(({ goose, bonus }) => [goose, bonus]);
+    const guardFits = point => Math.hypot(point.x - player.x, point.z - player.z) > OPENING_GOOSE_RADIUS + 1
+      && reserved.every(site => Math.hypot(site.x - point.x, site.z - point.z) >= 3);
     const cache = randomSleighCachePoint(world, player, .85, camera, arenaEncounter.guards, guardFits);
     if (!cache) throw new Error(`Missing reachable sleigh part in ${district.id}`);
     sleighCache.place(cache, index);
@@ -773,13 +783,17 @@ function enterDistrict({ index }) {
     const range = getSprayRange();
     const opening = placeOpeningGeese(world, player, camera, arenaEncounter.openingGeese);
     for (const point of opening) makeEnemy(point);
-    const patrols = placeArenaPatrols(world, arenaEncounter.patrols - opening.length, player, cache, [...posts, ...opening], range);
+    const patrols = placeArenaPatrols(world, arenaEncounter.patrols - opening.length, player, cache, [...posts, ...opening, ...reserved], range);
     const leaders = openingHarbor ? 1 : Math.min(4, 1 + arenaStrength);
     const leaderSites = patrols.filter(point => Math.hypot(point.x - player.x, point.z - player.z) > range * 1.5 + .9);
     const leaderOffset = Math.floor(Math.random() * leaderSites.length);
     const aggressiveSites = new Set([...leaderSites.slice(leaderOffset), ...leaderSites.slice(0, leaderOffset)].slice(0, leaders));
     for (const patrol of patrols) makeEnemy(patrol, { berserk: aggressiveSites.has(patrol) });
-    resetArenaBonuses(cache);
+    resetArenaBonuses(cache, reserved);
+    for (const { goose, bonus } of ambushes) {
+      makeEnemy(goose);
+      addArenaBonus(bonus.kind, bonus);
+    }
   }
   if (changedMap && world.root === preparedDistrict) preparedDistrict = null;
   else if (changedMap && renderingReady) {
@@ -829,21 +843,6 @@ function showBite(enemy) {
   outward.normalize();
   contact.addScaledVector(outward, .055 * HERO_SCALE);
   biteEffects.burst(contact, outward, HERO_SCALE);
-}
-
-function blip(frequency, duration) {
-  if (!soundEnabled) return;
-  audioContext ??= new (window.AudioContext || window.webkitAudioContext)();
-  if (audioContext.state === 'suspended') audioContext.resume();
-  const oscillator = audioContext.createOscillator();
-  const gain = audioContext.createGain();
-  oscillator.type = 'sine';
-  oscillator.frequency.value = frequency;
-  gain.gain.setValueAtTime(0.035, audioContext.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
-  oscillator.connect(gain).connect(audioContext.destination);
-  oscillator.start();
-  oscillator.stop(audioContext.currentTime + duration);
 }
 
 function updateMovement(dt, firing) {
@@ -1008,11 +1007,6 @@ function update(dt) {
   player.powerTimer = Math.max(0, player.powerTimer - dt);
   player.skateTimer = Math.max(0, player.skateTimer - dt);
   updateSprayFeedback(spray);
-  player.fireTimer -= dt;
-  if (firing && player.fireTimer <= 0) {
-    blip(180 + Math.random() * 35, 0.035);
-    player.fireTimer = 0.1;
-  }
 
   if (!arenaCombat.update(dt, gameTime, player.x - oldX, player.z - oldZ)) return;
 
@@ -1032,6 +1026,7 @@ function sprayAimingUp() {
 }
 
 function updateSpray(dt, firing, groundTargets, powered = false) {
+  gameAudio.setSpraying(firing && (!isRunner() || !runnerSession.state.hitStop));
   sprayTargets.length = 0;
   for (const target of groundTargets) if ((target.age ?? 1) >= .24) sprayTargets.push(target);
   sprayTargets.push(...seagulls.birds);
@@ -1166,7 +1161,6 @@ function placePlayerAtSpawn(menuPreview = false) {
   player.runTime = 0;
   player.runBlend = 0;
   player.runAngle = 0;
-  player.fireTimer = 0;
   player.root.rotation.y = player.heading;
   player.root.position.set(player.x, 0, player.z);
   player.body.position.set(0, 0, 0);
@@ -1196,6 +1190,7 @@ function playFromMenu() {
 }
 
 async function playIntro() {
+  gameAudio.unlock();
   introLoading = true;
   try {
     const { createSleighIntro } = await import('./sleigh-intro.js');
@@ -1236,6 +1231,7 @@ function finishIntro() {
 
 function startGame({ transition = false } = {}) {
   if (!player.model || !renderingReady) return;
+  gameAudio.unlock();
   previewingOutro = false;
   stopVictoryCelebration();
   leaderboard.clearResult();
@@ -1412,12 +1408,23 @@ function resize() {
 
 function animate(now) {
   requestAnimationFrame(animate);
-  if (document.hidden || !renderingReady) { frameClock.reset(); return; }
+  if (document.hidden || !renderingReady) {
+    gameAudio.update({ playing: false });
+    frameClock.reset();
+    return;
+  }
   const dt = frameClock.advance(now, step => {
     update(step);
     return !pauseDialog.open && renderingReady;
   });
   if (!renderingReady) return;
+  const skating = !isRunner() && player.skateBlend > .3;
+  gameAudio.update({
+    playing: playing && !pauseDialog.open && !gameInterlude(),
+    moving: Math.abs(player.moveSpeed) > .35,
+    skating,
+    phase: player.runTime * (skating ? .32 : 1),
+  });
   if (isRunner()) runnerSession.present();
   if (!pauseDialog.open && !gameInterlude() && !victoryFlight.visible) weather.update(dt, isRunner() ? runnerSession.state.distance : 0);
   if (player.model && !sleighAssembly.active && !intro && !victoryFlight.visible) world.updateVisibility(camera, player.root, HERO_HEIGHT, dt);
@@ -1527,7 +1534,11 @@ window.addEventListener('keydown', (event) => {
 window.addEventListener('keyup', (event) => keys.delete(event.code));
 window.addEventListener('blur', () => { resetInput(); if (playing) pauseGame(); });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { resetInput(); if (playing) pauseGame(); }
+  if (document.hidden) {
+    gameAudio.update({ playing: false });
+    resetInput();
+    if (playing) pauseGame();
+  }
 });
 window.addEventListener('resize', resize);
 const mouseInput = bindGameInput({
@@ -1566,6 +1577,7 @@ resetCampaignButton.addEventListener('click', () => {
   else startGame({ transition: true });
 });
 function syncSound() {
+  gameAudio.setEnabled(soundEnabled);
   for (const button of soundButtons) {
     button.setAttribute('aria-pressed', String(soundEnabled));
     button.title = soundEnabled ? 'Mute sound' : 'Enable sound';
@@ -1578,7 +1590,7 @@ for (const button of soundButtons) {
     soundEnabled = !soundEnabled;
     try { localStorage.setItem('golden-blast-sound', String(soundEnabled)); } catch { /* Storage is optional. */ }
     syncSound();
-    if (soundEnabled) blip(520, 0.05);
+    if (soundEnabled) gameAudio.unlock();
   });
 }
 

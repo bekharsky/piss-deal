@@ -1,0 +1,203 @@
+const CLIPS = {
+  gooseHiss: new URL('./assets/audio/goose-hiss.mp3', import.meta.url),
+  gooseAttack: new URL('./assets/audio/goose-attack.mp3', import.meta.url),
+  gullAttack: new URL('./assets/audio/gull-attack.mp3', import.meta.url),
+  gullFlight: new URL('./assets/audio/gull-flight.mp3', import.meta.url),
+  babble: new URL('./assets/audio/cameo-babble.mp3', import.meta.url),
+  mumble: new URL('./assets/audio/cameo-mumble.mp3', import.meta.url),
+  music: new URL('./assets/audio/run-amok.mp3', import.meta.url),
+};
+const MUSIC_VOLUME = .43;
+
+export function createGameAudio() {
+  let context, master, music, noise;
+  let enabled = false;
+  let musicSource, musicOffset = 0, musicStart = 0;
+  let nextStep = 0, lastFoot = -1, nextHiss = 0, nextHonk = 0, nextGull = 0, nextVoice = 0;
+  let jetGain, spraying = false;
+  const clips = {};
+
+  function unlock() {
+    if (!enabled) return;
+    const AudioContextClass = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+    if (!AudioContextClass) return;
+    if (!context) {
+      try { context = new AudioContextClass(); }
+      catch { return; }
+      master = context.createGain();
+      master.gain.value = .8;
+      master.connect(context.destination);
+      music = context.createGain();
+      music.gain.value = MUSIC_VOLUME;
+      music.connect(master);
+      noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+      const samples = noise.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+      for (const [cue, url] of Object.entries(CLIPS)) {
+        fetch(url).then(response => {
+          if (!response.ok) throw new Error('Audio clip unavailable');
+          return response.arrayBuffer();
+        }).then(bytes => context.decodeAudioData(bytes)).then(buffer => { clips[cue] = buffer; }).catch(() => {});
+      }
+    }
+    if (context.state === 'suspended' || context.state === 'interrupted') context.resume().catch(() => {});
+  }
+
+  const ready = () => enabled && context?.state === 'running';
+
+  function envelope(source, start, duration, volume, destination) {
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(.0001, start);
+    gain.gain.linearRampToValueAtTime(volume, start + .012);
+    gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
+    source.connect(gain).connect(destination);
+  }
+
+  function filter(source, type, hz, q = .8) {
+    const node = context.createBiquadFilter();
+    node.type = type;
+    node.frequency.value = hz;
+    node.Q.value = q;
+    source.connect(node);
+    return node;
+  }
+
+  function tone(begin, end, start, duration, volume) {
+    const oscillator = context.createOscillator();
+    oscillator.frequency.setValueAtTime(begin, start);
+    if (end !== begin) oscillator.frequency.exponentialRampToValueAtTime(end, start + duration);
+    envelope(oscillator, start, duration, volume, master);
+    oscillator.start(start);
+    oscillator.stop(start + duration);
+  }
+
+  function brush(hz, duration, volume) {
+    const start = context.currentTime;
+    const source = context.createBufferSource();
+    source.buffer = noise;
+    envelope(filter(source, 'bandpass', hz), start, duration, volume, master);
+    source.start(start, Math.random() * .8);
+    source.stop(start + duration);
+  }
+
+  function setEnabled(value) {
+    enabled = value;
+    if (context) {
+      master.gain.setTargetAtTime(value ? .8 : 0, context.currentTime, .018);
+      if (!value) {
+        setSpraying(false);
+        setPlaying(false);
+      }
+    }
+  }
+
+  function setSpraying(value) {
+    const active = value && ready();
+    if (spraying === active) return;
+    spraying = active;
+    if (active && !jetGain) {
+      const source = context.createBufferSource();
+      source.buffer = noise;
+      source.loop = true;
+      jetGain = context.createGain();
+      jetGain.gain.value = 0;
+      filter(source, 'bandpass', 1120, .65).connect(jetGain).connect(master);
+      source.start();
+    }
+    jetGain?.gain.setTargetAtTime(active ? .020 : 0, context.currentTime, active ? .06 : .045);
+  }
+
+  function setPlaying(active) {
+    if (!context) return;
+    if (active && clips.music && !musicSource) {
+      musicSource = context.createBufferSource();
+      musicSource.buffer = clips.music;
+      musicSource.loop = true;
+      musicSource.connect(music);
+      musicStart = context.currentTime;
+      musicSource.start(musicStart, musicOffset);
+    }
+    if (!active) {
+      if (musicSource) {
+        musicOffset = (musicOffset + context.currentTime - musicStart) % clips.music.duration;
+        musicSource.stop();
+        musicSource = null;
+      }
+      lastFoot = -1;
+      setSpraying(false);
+    }
+  }
+
+  function update({ playing, moving = false, phase = 0, skating = false }) {
+    const active = !!(playing && ready());
+    setPlaying(active);
+    if (!active) return;
+    const now = context.currentTime, foot = Math.floor(phase / Math.PI);
+    if (moving && foot !== lastFoot && now >= nextStep) {
+      brush(skating ? 930 : 465, skating ? .09 : .105, skating ? .020 : .033);
+      if (!skating) tone(103, 62, now, .1, .019);
+      nextStep = now + (skating ? .29 : .19);
+    }
+    lastFoot = moving ? foot : -1;
+  }
+
+  function playClip(cue, volume, rate = 1) {
+    const buffer = clips[cue];
+    if (!buffer) return false;
+    const source = context.createBufferSource(), gain = context.createGain();
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    gain.gain.value = volume;
+    source.connect(gain).connect(master);
+    source.start();
+    return true;
+  }
+
+  function duckMusic(duration) {
+    const now = context.currentTime;
+    music.gain.cancelScheduledValues(now);
+    music.gain.setTargetAtTime(MUSIC_VOLUME * .65, now, .035);
+    music.gain.setTargetAtTime(MUSIC_VOLUME, now + duration, .16);
+  }
+
+  function gooseHiss(distance) {
+    if (!ready() || context.currentTime < nextHiss) return;
+    const gain = 1 - Math.min(.3, distance * .025);
+    if (playClip('gooseHiss', gain, .96 + Math.random() * .10)) {
+      nextHiss = context.currentTime + .85;
+      duckMusic(.55);
+    }
+  }
+
+  function gooseAttack() {
+    if (!ready() || context.currentTime < nextHonk) return;
+    if (playClip('gooseAttack', 1.05, .98 + Math.random() * .08)) {
+      nextHonk = context.currentTime + .4;
+      duckMusic(.4);
+    }
+  }
+
+  function gull(cue) {
+    if (!ready()) return;
+    const now = context.currentTime, attack = cue === 'attack';
+    if (!attack && (now < nextGull || Math.random() > .5)) return;
+    if (playClip(attack ? 'gullAttack' : 'gullFlight', attack ? 1.95 : 1.25, .95 + Math.random() * .14)) {
+      nextGull = now + 1.5;
+      if (attack) duckMusic(.65);
+    }
+  }
+
+  function chatter(voice) {
+    if (!ready() || context.currentTime < nextVoice) return;
+    if (playClip(voice % 2 === 0 ? 'babble' : 'mumble', .76, .91 + (voice % 5) * .055)) {
+      nextVoice = context.currentTime + 1.15;
+      duckMusic(.85);
+    }
+  }
+
+  function blip(hz, duration) {
+    if (ready()) tone(hz, hz, context.currentTime, duration, .053);
+  }
+
+  return { setEnabled, unlock, setSpraying, update, gooseHiss, gooseAttack, gull, chatter, blip };
+}

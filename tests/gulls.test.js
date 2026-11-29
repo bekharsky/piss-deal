@@ -65,6 +65,19 @@ test('locked warnings allow sidesteps, runner lane changes, and braking to avoid
   assert.equal(impacts[0].hit, false);
 });
 
+test('gull calls are cued once per arrival, attack and departure', () => {
+  for (const runner of [false, true]) {
+    const cues = [];
+    const { advance } = setup(.1, runner, { onCall: cue => cues.push(cue) });
+    advance(26);
+    assert.deepEqual(cues, ['arrival', 'attack', 'departure']);
+  }
+  const cues = [];
+  const { advance } = setup(.1, false, { canStandAt: () => false, onCall: cue => cues.push(cue) });
+  advance(26);
+  assert.deepEqual(cues, ['arrival', 'departure']);
+});
+
 test('repelling cancels a dive and the next gull waits for the quiet interval', () => {
   const { flight, impacts, advance } = setup(.9);
   while (!flight.birds.some(b => b.target)) advance(1 / 120);

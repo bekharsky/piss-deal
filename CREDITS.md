@@ -27,6 +27,15 @@ Bad Bad Boy is a sculpture by Tommi Toija in Helsinki. The game character was pr
 
 The city environment is generated in `maps/harbor.js` and `maps/harbor-scenery.js`. Three.js: https://threejs.org/ (MIT).
 
+## Sound
+
+- European herring gull flight calls by Sonothèque ADVL. Two excerpts were trimmed, filtered and compressed for the game. [Source recording](https://commons.wikimedia.org/wiki/File:XC707075_-_European_Herring_Gull_-_Larus_argentatus.mp3) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+- Goose Hiss and Goose Honks - Multiple by el_boss. Trimmed, filtered, leveled and compressed. [Goose Hiss](https://freesound.org/people/el_boss/sounds/740195/) · [Goose Honks - Multiple](https://freesound.org/people/el_boss/sounds/740196/) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+- Babble / bla bla bla by Netpunk. Trimmed, filtered, leveled, compressed and played at varying speeds. [Source recording](https://freesound.org/people/Netpunk/sounds/255375/) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+- Cartoon Mumble Speak by dersuperanton. Trimmed, filtered, leveled, compressed and played at varying speeds. [Source recording](https://freesound.org/people/dersuperanton/sounds/435876/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- Run Amok by Kevin MacLeod. Trimmed, faded, compressed and looped for the game. [Source track](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400024) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- Footsteps and spray are synthesized in the game.
+
 ## Included libraries and fonts
 
 - Three.js **0.180.0**, from the official `three@0.180.0` npm package. The included files are unmodified. MIT licence: `vendor/three-0.180.0/LICENSE`.
