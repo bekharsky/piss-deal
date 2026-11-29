@@ -144,8 +144,11 @@ test('the final assembly gives the completed sleigh a full turn before departure
   const fields = { hidden: false, textContent: '' };
   const overlay = { querySelector: () => fields, classList: { add() {}, remove() {} } };
   const assembly = createSleighAssembly(parts, overlay);
-  assembly.start(parts.length - 1, false);
+  let fanfares = 0;
+  assembly.start(parts.length - 1, false, null, () => { fanfares++; });
+  assert.equal(fanfares, 0);
   assert.equal(assembly.update(2.1), false);
+  assert.equal(fanfares, 1);
   const turntable = parts[0].model.parent;
   const angle = turntable.rotation.y;
   assert.ok(parts.every(({ model }) => model.visible && model.position.length() === 0));
@@ -153,6 +156,7 @@ test('the final assembly gives the completed sleigh a full turn before departure
   assert.equal(assembly.update(3.8), false);
   assert.ok(turntable.rotation.y - angle > 6);
   assert.equal(assembly.update(.3), true);
+  assert.equal(fanfares, 1);
 });
 
 test('Santa departs with the assembled sleigh, then reveals the result once with fireworks ongoing', () => {
@@ -165,7 +169,9 @@ test('Santa departs with the assembled sleigh, then reveals the result once with
     const fireworks = scene.getObjectByName('Fireworks over Helsinki Cathedral');
     assert.equal(sleigh.children.length, 7);
     flight.resize(390, 844);
-    flight.start(witness, reduced);
+    let launches = 0;
+    flight.start(witness, reduced, () => { launches++; });
+    assert.equal(launches, 0);
     const start = sleigh.position.clone();
     const heading = witness.root.rotation.y;
     assert.ok(flight.active);
@@ -180,6 +186,7 @@ test('Santa departs with the assembled sleigh, then reveals the result once with
     bothVisible();
     const takeoff = reduced ? 2.1 : 3.7;
     assert.equal(flight.update(takeoff), false);
+    assert.equal(launches, 1);
     bothVisible();
     assert.equal(flight.update(reduced ? .5 : .9), false);
     assert.ok(sleigh.position.y > start.y + 8 && sleigh.position.z < start.z - 10);
@@ -193,6 +200,7 @@ test('Santa departs with the assembled sleigh, then reveals the result once with
       assert.equal(flight.update(.25), false);
       assert.ok(fireworks.geometry.drawRange.count > 0, 'Fireworks remain behind the results');
     }
+    assert.equal(launches, 1);
     flight.clear();
     assert.equal(flight.visible, false);
     flight.start(witness, reduced);

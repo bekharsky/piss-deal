@@ -8,7 +8,8 @@ import { createBurstEffects } from './burst-effects.js';
 import { disposeObject } from './world/dispose.js';
 
 const { lerp, smoothstep } = THREE.MathUtils;
-const IMPACT = 4.18, BREAK = 4.8;
+const APPROACH = 2.25, IMPACT = 4.18, BREAK = 4.8;
+const REDUCED_CUT = 2.35;
 const FLIGHT_RATE = .78;
 const DRONE_SCALE = .76, ROTOR_OFFSET = 1.15, ROTOR_HEIGHT = .30, BLADE_LENGTH = 1.14;
 const debrisVelocity = [
@@ -242,7 +243,7 @@ export function createSleighIntro(overlay, { reducedMotion, onImpact, onFlight, 
   const witnessScene = new THREE.Scene();
   witnessScene.background = new THREE.Color('#376b7c');
   addSky(witnessScene);
-  const witnessDistrict = harborMap.create();
+  const witnessDistrict = harborMap.create({ showPlazaMarket: false });
   witnessScene.add(witnessDistrict.root);
   witnessScene.add(new THREE.HemisphereLight('#d9e6ff', '#776859', 1.45));
   const witnessMoonlight = new THREE.DirectionalLight('#d3def2', 1.05);
@@ -385,7 +386,7 @@ export function createSleighIntro(overlay, { reducedMotion, onImpact, onFlight, 
     drone.root.position.y -= 3.2 * afterImpact ** 2;
     drone.root.rotation.set(-.15 * Math.min(1, beforeImpact) + afterImpact * 2.9, -afterImpact * 2.4, -.2 * Math.min(1, beforeImpact) - afterImpact * 3.4);
     drone.rotors.forEach((rotor, i) => { rotor.rotation.y = i * Math.PI / 2 + (time - IMPACT) * 45 * (i % 2 ? 1 : -1); });
-    fadeModel(drone.root, drone.materials, smoothstep(time, 2.25, 2.75) * (1 - smoothstep(afterImpact, 1.04, 1.62)));
+    fadeModel(drone.root, drone.materials, smoothstep(time, APPROACH, 2.75) * (1 - smoothstep(afterImpact, 1.04, 1.62)));
     flash.intensity = time >= IMPACT ? 175 * (1 - smoothstep(afterImpact, .03, .24)) : 0;
 
     rider.root.position.set(.95 * scatter, 1.77 + 2.7 * scatter - 1.55 * scatter ** 2, .09 - 2.8 * scatter);
@@ -491,23 +492,24 @@ export function createSleighIntro(overlay, { reducedMotion, onImpact, onFlight, 
       const last = elapsed;
       elapsed += dt;
       const witnessTime = elapsed - witnessStart;
-      const time = reducedMotion ? (elapsed < 2.35 ? 3.68 : 5.87) : elapsed * FLIGHT_RATE;
+      const time = reducedMotion ? (elapsed < REDUCED_CUT ? 3.68 : 5.87) : elapsed * FLIGHT_RATE;
       if (witnessTime < 0) pose(time);
       else {
         poseWitness(witnessTime, dt);
         frameWitnessCamera(witnessTime);
       }
-      if (!reducedMotion && last * FLIGHT_RATE < IMPACT && time >= IMPACT) {
-        impactSparks.burst(droneContact.x, droneContact.y, droneContact.z, '#ffb963', 24, null,1.75);
-        onImpact();
+      const crossed = at => last < at && elapsed >= at;
+      if (!reducedMotion && crossed(APPROACH / FLIGHT_RATE)) onFlight?.();
+      if (crossed(reducedMotion ? REDUCED_CUT : IMPACT / FLIGHT_RATE)) {
+        if (!reducedMotion) impactSparks.burst(droneContact.x, droneContact.y, droneContact.z, '#ffb963', 24, null, 1.75);
+        onImpact?.();
       }
       if (!reducedMotion && time >= IMPACT && time < IMPACT + 1) impactSparks.update(dt);
-      if (!reducedMotion && onFlight && time < IMPACT) onFlight();
-      if (!reducedMotion && onBreak && time >= IMPACT + 1) { onBreak(); onBreak = null; }
+      if (crossed(reducedMotion ? REDUCED_CUT + .25 : BREAK / FLIGHT_RATE)) onBreak?.();
       const fadeIn = 1 - smoothstep(elapsed, 0, .75);
       const fadeBetweenShots = smoothstep(witnessTime, -.72, 0) * (1 - smoothstep(witnessTime, 0, .66));
       const fadeOut = smoothstep(elapsed, duration - .65, duration);
-      const cut = reducedMotion ? Math.max(0, 1 - Math.abs(elapsed - 2.35) / .19) : 0;
+      const cut = reducedMotion ? Math.max(0, 1 - Math.abs(elapsed - REDUCED_CUT) / .19) : 0;
       overlay.style.setProperty('--intro-shade', Math.max(fadeIn, fadeBetweenShots, fadeOut, cut).toFixed(3));
       return elapsed >= duration;
     },

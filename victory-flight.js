@@ -131,6 +131,7 @@ export function createVictoryFlight(scene, parts) {
   scene.add(root);
   const target = new THREE.Vector3();
   let elapsed = 0, reduced = false, revealed = false, witness = null;
+  let onLaunch;
   const revealTime = () => reduced ? REDUCED_REVEAL_TIME : REVEAL_TIME;
 
   function pose() {
@@ -178,13 +179,18 @@ export function createVictoryFlight(scene, parts) {
       witness.body.position.set(0, 0, 0);
       witness.body.rotation.set(0, 0, 0);
       root.visible = true;
-      if (typeof onWhoosh === 'function') onWhoosh();
+      onLaunch = onWhoosh;
       pose();
     },
     update(dt) {
       if (!root.visible) return false;
       if (reduced && revealed) return false;
       elapsed += dt;
+      const launchAt = reduced ? LAUNCH_TIME * REDUCED_REVEAL_TIME / REVEAL_TIME : LAUNCH_TIME;
+      if (onLaunch && elapsed >= launchAt) {
+        onLaunch();
+        onLaunch = null;
+      }
       pose();
       if (revealed || elapsed < revealTime()) return false;
       revealed = true;
@@ -199,6 +205,7 @@ export function createVictoryFlight(scene, parts) {
       if (root.visible) pose();
     },
     clear() {
+      onLaunch = null;
       root.visible = false;
       witness = null;
     },

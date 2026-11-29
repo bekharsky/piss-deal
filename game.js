@@ -729,14 +729,13 @@ function collectSleighPart() {
   updateSleighProgress();
   updateScore();
   setLevelProgress(1);
+  gameAudio.partFound();
   sleighAssembly.start(levelIndex, reducedMotion.matches, award, gameAudio.fanfare);
   gameShell.classList.add('sleigh-assembling');
   resetInput();
   stream.clear();
   syncMouseAim();
   touchControls.setEnabled(false);
-  blip(880, .16);
-  gameAudio.gong();
 }
 
 function finishSleighAssembly() {
@@ -1199,7 +1198,7 @@ async function playIntro() {
     intro = createSleighIntro(introOverlay, {
       reducedMotion: reducedMotion.matches,
       onFlight: gameAudio.droneFlight,
-      onImpact: () => { gameAudio.droneHit(); blip(133, .32); },
+      onImpact: gameAudio.droneHit,
       onBreak: gameAudio.droneBreak,
       heroModel: player.model,
       sleighParts,
@@ -1345,6 +1344,7 @@ function startVictoryDeparture() {
 }
 
 function showVictoryPreview() {
+  gameAudio.unlock();
   previewingOutro = true;
   stopVictoryCelebration();
   leaderboard.clearResult();
@@ -1424,6 +1424,7 @@ function animate(now) {
   const skating = !isRunner() && player.skateBlend > .3;
   gameAudio.update({
     playing: playing && !pauseDialog.open && !gameInterlude(),
+    cinematic: !pauseDialog.open && (!!intro || victoryFlight.active),
     moving: Math.abs(player.moveSpeed) > .35,
     skating,
     phase: player.runTime * (skating ? .32 : 1),

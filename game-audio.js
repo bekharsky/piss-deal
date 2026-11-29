@@ -14,14 +14,15 @@ const CLIPS = {
   fanfare: new URL('./assets/audio/fanfare.mp3', import.meta.url),
   whoosh: new URL('./assets/audio/whoosh.mp3', import.meta.url),
 };
-const MUSIC_VOLUME = .62;
-const DUCK_MUSIC_TO = .22;
+const MUSIC_VOLUME = { music: .57, introMusic: .49 };
+const MUSIC_FADE_IN = .2;
 const VOICE_GAIN = .46;
 
 export function createGameAudio() {
   let context, master, music, noise;
   let enabled = false;
-  let musicSource, musicOffset = 0, musicStart = 0;
+  let musicSource, musicFade, musicTrack, musicOffset = 0, musicStart = 0;
+  let rotor, duckUntil = 0;
   let nextStep = 0, lastFoot = -1, nextHiss = 0, nextHonk = 0, nextGull = 0, nextVoice = 0;
   let jetGain, spraying = false;
   const clips = {};
@@ -37,7 +38,6 @@ export function createGameAudio() {
       master.gain.value = .8;
       master.connect(context.destination);
       music = context.createGain();
-      music.gain.value = MUSIC_VOLUME;
       music.connect(master);
       noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
       const samples = noise.getChannelData(0);
@@ -95,7 +95,8 @@ export function createGameAudio() {
       master.gain.setTargetAtTime(value ? .8 : 0, context.currentTime, .018);
       if (!value) {
         setSpraying(false);
-        setPlaying(false);
+        setMusic(null);
+        stopDrone();
       }
     }
   }
@@ -110,37 +111,50 @@ export function createGameAudio() {
       source.loop = true;
       jetGain = context.createGain();
       jetGain.gain.value = 0;
-      filter(source, 'bandpass',1120, .65).connect(jetGain).connect(master);
+      filter(source, 'bandpass', 1120, .65).connect(jetGain).connect(master);
       source.start();
     }
-    jetGain?.gain.setTargetAtTime(active ? .075 : 0, context.currentTime, active ? .06 : .045);
+    jetGain?.gain.setTargetAtTime(active ? .15 : 0, context.currentTime, active ? .06 : .045);
   }
 
-  function setPlaying(active) {
-    if (!context) return;
-    if (active && clips.music && !musicSource) {
-      musicSource = context.createBufferSource();
-      musicSource.buffer = clips.music;
-      musicSource.loop = true;
-      musicSource.connect(music);
-      musicStart = context.currentTime;
-      musicSource.start(musicStart, musicOffset);
-    }
-    if (!active) {
-      if (musicSource) {
-        musicOffset = (musicOffset + context.currentTime - musicStart) % clips.music.duration;
-        musicSource.stop();
-        musicSource = null;
+  function setMusic(track) {
+    if (!context || track === musicTrack) return;
+    const now = context.currentTime;
+    if (musicSource) {
+      if (musicTrack === 'music') {
+        musicOffset = (musicOffset + now - musicStart) % musicSource.buffer.duration;
       }
+      const fadeLevel = MUSIC_VOLUME[musicTrack] * Math.min(1, (now - musicStart) / MUSIC_FADE_IN);
+      musicFade.gain.cancelScheduledValues(now);
+      musicFade.gain.setValueAtTime(fadeLevel, now);
+      musicFade.gain.linearRampToValueAtTime(0, now + .14);
+      musicSource.stop(now + .15);
+      musicSource = null;
+      musicTrack = null;
+    }
+    const buffer = clips[track];
+    if (!buffer) return;
+    musicTrack = track;
+    musicStart = now;
+    musicSource = context.createBufferSource();
+    musicSource.buffer = buffer;
+    musicSource.loop = true;
+    musicFade = context.createGain();
+    musicFade.gain.setValueAtTime(0, now);
+    musicFade.gain.linearRampToValueAtTime(MUSIC_VOLUME[track], now + MUSIC_FADE_IN);
+    musicSource.connect(musicFade).connect(music);
+    musicSource.start(now, track === 'music' ? musicOffset : 0);
+  }
+
+  function update({ playing, cinematic = false, moving = false, phase = 0, skating = false }) {
+    const active = !!(playing && ready());
+    setMusic(ready() && cinematic ? 'introMusic' : active ? 'music' : null);
+    if (!cinematic) stopDrone();
+    if (!active) {
       lastFoot = -1;
       setSpraying(false);
+      return;
     }
-  }
-
-  function update({ playing, moving = false, phase = 0, skating = false }) {
-    const active = !!(playing && ready());
-    setPlaying(active);
-    if (!active) return;
     const now = context.currentTime, foot = Math.floor(phase / Math.PI);
     if (moving && foot !== lastFoot && now >= nextStep) {
       brush(skating ? 930 : 465, skating ? .09 : .105, skating ? .020 : .033);
@@ -159,83 +173,64 @@ export function createGameAudio() {
     gain.gain.value = volume;
     source.connect(gain).connect(master);
     source.start();
-    return true;
+    return source;
   }
 
   function duckMusic(duration) {
     const now = context.currentTime;
+    duckUntil = Math.max(duckUntil, now + duration);
     music.gain.cancelScheduledValues(now);
-    music.gain.setTargetAtTime(DUCK_MUSIC_TO, now, .035);
-    music.gain.setTargetAtTime(MUSIC_VOLUME, now + duration, .16);
+    music.gain.setTargetAtTime(.45, now, .025);
+    music.gain.setTargetAtTime(1, duckUntil, .18);
   }
 
-  function introMusicStart() {
-    if (!ready() || !clips.introMusic) return;
-    if (musicSource) { try { musicSource.stop(); } catch {} musicSource = null; }
-    musicSource = context.createBufferSource();
-    musicSource.buffer = clips.introMusic;
-    musicSource.loop = true;
-    musicSource.connect(music);
-    musicStart = context.currentTime;
-    musicOffset = 0;
-    musicSource.start(musicStart);
-  }
-
-  function introMusicStop() {
-    if (!context) return;
-    if (musicSource) { try { musicSource.stop(); } catch {} musicSource = null; }
-    musicOffset = 0;
+  function stopDrone() {
+    if (!rotor) return;
+    rotor.stop();
+    rotor = null;
   }
 
   function droneFlight() {
-    if (!ready() || context.currentTime < nextGull) return;
-    if (playClip('droneFlight', .55, .97 + Math.random() * .08)) nextGull = context.currentTime +1.2;
+    if (!ready()) return;
+    const source = playClip('droneFlight', .64);
+    if (!source) return;
+    rotor = source;
+    source.onended = () => { if (rotor === source) rotor = null; };
   }
 
   function droneHit() {
-    if (!ready()) return;
-    playClip('droneHit', .62, .96 + Math.random() * .10);
-    duckMusic(.4);
+    stopDrone();
+    if (ready() && playClip('droneHit', 1)) duckMusic(.7);
   }
 
   function droneBreak() {
-    if (!ready()) return;
-    playClip('droneBreak', .66, .94 + Math.random() * .12);
-    duckMusic(.6);
+    if (ready() && playClip('droneBreak', .92)) duckMusic(.9);
   }
 
-  function gong() {
-    if (!ready()) return;
-    playClip('gong', .72, .98 + Math.random() * .06);
-    duckMusic(.8);
+  function partFound() {
+    if (ready() && playClip('gong', .86)) duckMusic(.6);
   }
 
   function fanfare() {
-    if (!ready()) return;
-    playClip('fanfare', .64,1.02 + Math.random() * .05);
-    duckMusic(1.1);
+    if (ready() && playClip('fanfare', .94)) duckMusic(1.7);
   }
 
   function whoosh() {
-    if (!ready()) return;
-    playClip('whoosh', .58, .95 + Math.random() * .12);
-    duckMusic(.5);
+    if (ready() && playClip('whoosh', .93)) duckMusic(1.5);
   }
 
-function gooseHiss(distance) {
+  function gooseHiss(distance) {
     if (!ready() || context.currentTime < nextHiss) return;
-    const gain = .42 + (1 - Math.min(.3, distance * .025)) * .28;
+    const gain = .40 - Math.min(.13, distance * .012);
     if (playClip('gooseHiss', gain, .96 + Math.random() * .10)) {
       nextHiss = context.currentTime + .85;
-      duckMusic(.55);
     }
   }
 
   function gooseAttack() {
     if (!ready() || context.currentTime < nextHonk) return;
-    if (playClip('gooseAttack', .58, .98 + Math.random() * .08)) {
+    if (playClip('gooseAttack', .36, .98 + Math.random() * .08)) {
       nextHonk = context.currentTime + .4;
-      duckMusic(.4);
     }
   }
 
@@ -269,7 +264,5 @@ function gooseHiss(distance) {
     if (ready()) tone(hz, hz, context.currentTime, duration, .053);
   }
 
-  return { setEnabled, unlock, setSpraying, update, gooseHiss, gooseAttack, gull, chatter, blip, introMusicStart, introMusicStop, droneFlight, droneHit, droneBreak, gong, fanfare, whoosh };
+  return { setEnabled, unlock, setSpraying, update, gooseHiss, gooseAttack, gull, chatter, blip, droneFlight, droneHit, droneBreak, partFound, fanfare, whoosh };
 }
-
-  

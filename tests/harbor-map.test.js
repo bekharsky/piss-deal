@@ -49,6 +49,18 @@ test('expanded city keeps its bounds and all eight hidden courtyards walkable an
   }
 });
 
+test('the plaza market is playable scenery and the intro can omit it', () => {
+  const { scene, city } = setup();
+  const witness = harborMap.create({ showPlazaMarket: false });
+  assert.ok(scene.getObjectByName('West Harbor square market'));
+  assert.equal(witness.root.getObjectByName('West Harbor square market'), undefined);
+  assert.equal(city.canStandAt(3, 6.5, .55), false);
+  assert.equal(witness.canStandAt(3, 6.5, .55), true);
+  assert.equal(city.lineClear(-5, 7, 0, 7, .55), true);
+  city.dispose();
+  witness.dispose();
+});
+
 test('tram pushes actors clear, blocks ground spray, and restores the crossing after passing', () => {
   const { scene, city } = setup();
   const tram = scene.getObjectByName('Helsinki tram');

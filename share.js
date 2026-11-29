@@ -1,5 +1,4 @@
 const GAME_URL = 'https://bekharsky.github.io/piss-deal/';
-const API_URL = import.meta.env.VITE_LEADERBOARD_API_URL?.replace(/\/$/, '') ?? '';
 
 async function copyText(value) {
   if (navigator.clipboard?.writeText) {
@@ -36,33 +35,11 @@ async function shareOrCopy(data, fallbackText, status, copiedMessage) {
     await copyText(fallbackText);
     status.textContent = copiedMessage;
   } catch {
-    status.textContent = `Copy this link: ${data.url}`;
+    status.textContent = fallbackText;
   }
-}
-
-async function requestScoreShareUrl(result) {
-  if (!API_URL) throw new Error('Score sharing is not connected in this build.');
-
-  const response = await fetch(`${API_URL}/shares`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(result),
-  });
-  if (!response.ok) throw new Error(`Share link request failed: ${response.status}`);
-
-  const data = await response.json();
-  const shareUrl = new URL(data?.url ?? '');
-  if (shareUrl.origin !== new URL(API_URL).origin || !/^\/share\/[0-9a-f-]{36}$/i.test(shareUrl.pathname)) {
-    throw new Error('Invalid score share link');
-  }
-  return shareUrl.href;
 }
 
 export function bindShareButtons({ gameButton, gameStatus, scoreButton, scoreStatus, getResult }) {
-  let currentResultKey = '';
-  let currentShareUrl = '';
-  let pendingShareUrl = null;
-
   gameButton.addEventListener('click', async () => {
     gameButton.disabled = true;
     gameStatus.textContent = '';
@@ -79,59 +56,16 @@ export function bindShareButtons({ gameButton, gameStatus, scoreButton, scoreSta
 
   scoreButton.addEventListener('click', async () => {
     scoreButton.disabled = true;
-    scoreStatus.textContent = 'Creating your score card…';
+    scoreStatus.textContent = '';
     try {
-      const result = getResult();
-      const resultKey = JSON.stringify(result);
-      if (resultKey !== currentResultKey) {
-        currentResultKey = resultKey;
-        currentShareUrl = '';
-        pendingShareUrl = null;
-      }
-
-      if (!currentShareUrl) {
-        pendingShareUrl ??= requestScoreShareUrl(result);
-        try {
-          currentShareUrl = await pendingShareUrl;
-        } catch (error) {
-          pendingShareUrl = null;
-          throw error;
-        }
-      }
-
-      const message = `${result.nickname} scored ${result.score.toLocaleString()} points in Piss Deal. Bad Bad Boy needs you. Find Joulupukki’s 6 sleigh parts.`;
+      const { nickname, score } = getResult();
+      const points = score.toLocaleString();
+      const message = `${nickname} scored ${points} points in Piss Deal.`;
       await shareOrCopy({
-        title: `${result.score.toLocaleString()} points in Piss Deal`,
+        title: `${points} points in Piss Deal`,
         text: message,
-        url: currentShareUrl,
-      }, currentShareUrl, scoreStatus, 'Score link copied.');
-    } catch (error) {
-      const result = getResult();
-      const fallbackUrl = GAME_URL;
-      const message = `${result.nickname} scored ${result.score.toLocaleString()} points in Piss Deal. ${fallbackUrl}`;
-      scoreStatus.textContent = 'Score card unavailable. Sharing the score with the game link instead.';
-      try {
-        if (navigator.share) {
-          await navigator.share({
-            title: `${result.score.toLocaleString()} points in Piss Deal`,
-            text: `${result.nickname} scored ${result.score.toLocaleString()} points in Piss Deal. Bad Bad Boy needs you. Find Joulupukki’s 6 sleigh parts.`,
-            url: fallbackUrl,
-          });
-        } else {
-          await copyText(message);
-          scoreStatus.textContent = 'Score and game link copied.';
-        }
-      } catch (shareError) {
-        if (shareError?.name === 'AbortError') scoreStatus.textContent = '';
-        else {
-          try {
-            await copyText(message);
-            scoreStatus.textContent = 'Score and game link copied.';
-          } catch {
-            scoreStatus.textContent = error.message || 'Could not create a score link.';
-          }
-        }
-      }
+        url: GAME_URL,
+      }, `${message} ${GAME_URL}`, scoreStatus, 'Score and game link copied.');
     } finally {
       scoreButton.disabled = false;
     }
