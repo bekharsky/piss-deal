@@ -1,12 +1,12 @@
-// Apply physical mouse movement to the projected reticle, even as the camera follows the hero.
-export function createMouseAim({ canvas, onAim = () => {}, projectAim = () => null }) {
+// Apply physical mouse movement to the projected world, even as the camera follows the hero.
+export function createMouseAim({ canvas, onAim = () => {} }) {
   const position = { x: 0, y: 0 };
   let pointer = null;
   let enabled = false;
   let onCanvas = false;
   let following = true;
 
-  function updatePosition(previous = null, changed = false) {
+  function updatePosition(changed = false) {
     if (!pointer) return;
     const bounds = canvas.getBoundingClientRect();
     const x = (pointer.x - bounds.left) / bounds.width;
@@ -14,9 +14,8 @@ export function createMouseAim({ canvas, onAim = () => {}, projectAim = () => nu
     const wasOnCanvas = onCanvas;
     onCanvas = x >= 0 && x <= 1 && y >= 0 && y <= 1;
     if (!onCanvas || (enabled && wasOnCanvas && !changed)) return;
-    const anchor = enabled && wasOnCanvas && previous && following ? projectAim() : null;
-    position.x = anchor ? Math.max(0, Math.min(1, anchor.x + (pointer.x - previous.x) / bounds.width)) : x;
-    position.y = anchor ? Math.max(0, Math.min(1, anchor.y + (pointer.y - previous.y) / bounds.height)) : y;
+    position.x = x;
+    position.y = y;
     if (enabled) onAim(position);
   }
 
@@ -25,7 +24,7 @@ export function createMouseAim({ canvas, onAim = () => {}, projectAim = () => nu
     const previous = pointer;
     const moved = previous?.x !== event.clientX || previous?.y !== event.clientY;
     pointer = { x: event.clientX, y: event.clientY };
-    updatePosition(previous, moved || (!following && event.type === 'pointerdown'));
+    updatePosition(moved || (!following && event.type === 'pointerdown'));
     return moved && onCanvas;
   }
 
@@ -57,7 +56,7 @@ export function createMouseAim({ canvas, onAim = () => {}, projectAim = () => nu
     setEnabled(value) {
       if (enabled === value) return;
       enabled = value;
-      if (enabled) updatePosition(null, true);
+      if (enabled) updatePosition(true);
     },
   };
 }

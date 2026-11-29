@@ -28,7 +28,7 @@ function pointer(element, type, pointerId = 1, clientX = 100, clientY = 200, tim
   element.dispatchEvent(event);
 }
 
-function setup({ heading = 0 } = {}) {
+function setup() {
   globalThis.window = new EventTarget();
   globalThis.document = new EventTarget();
   const zone = new Element(), stick = new Element(), thumb = new Element(), fireZone = new Element(), fireButton = new Element(), fireHome = new Element();
@@ -36,18 +36,16 @@ function setup({ heading = 0 } = {}) {
   fireHome.getBoundingClientRect = () => ({ left: 256, top: 256, width: 88, height: 88 });
   let bursts = 0;
   let inputs = 0;
-  const shots = [];
   const controls = createTouchControls({
     zone, stick, thumb, fireZone, fireButton, fireHome,
-    getAimHeading: previous => previous ?? heading,
-    onFireStart(airborne, heading, fresh) { shots.push({ airborne, heading }); if (fresh) bursts++; },
+    onFireStart() { bursts++; },
     onInput: () => inputs++,
   });
   controls.setEnabled(true);
-  return { controls, zone, stick, thumb, fireZone, fireButton, shots, bursts: () => bursts, inputs: () => inputs };
+  return { controls, zone, stick, thumb, fireZone, fireButton, bursts: () => bursts, inputs: () => inputs };
 }
 
-const idle = { x: 0, z: 0, aimX: 0, aimZ: 0, firing: false, airborne: false };
+const idle = { x: 0, z: 0, firing: false };
 
 function pressAim(button, id) {
   pointer(button, 'pointerdown', id, 330, 300);
@@ -191,87 +189,27 @@ test('vertical speed and diagonal lane input preserve independent spray and rele
   pointer(zone, 'pointermove', 1, 56, 156);
   assert.ok(controls.input.x < -.7 && controls.input.z < -.7);
   assert.equal(controls.input.firing, true);
-  pointer(zone, 'pointerup'); assert.deepEqual(controls.input, { ...idle, aimZ: 1, firing: true });
+  pointer(zone, 'pointerup'); assert.deepEqual(controls.input, { ...idle, firing: true });
   pointer(zone, 'pointerdown', 3);
   pointer(zone, 'pointermove', 3, 100, 156);
   assert.equal(controls.input.z, -1);
 });
 
-test('each touch fires from its own origin and reuses the last aim across bursts', () => {
-  const { controls, zone, fireZone, fireButton, shots, bursts } = setup({ heading: .7 });
-  pointer(zone, 'pointerdown'); pointer(zone, 'pointermove', 1, 144, 200);
-  pointer(fireZone, 'pointerdown', 2, 260, 180, 0);
-  assert.equal(controls.input.firing, true);
-  assert.equal(controls.aimHeading, .7);
-  assert.deepEqual(shots, [{ airborne: false, heading: .7 }]);
-  assert.equal(fireButton.style['--aim-base-x'], '-40px');
-  assert.equal(fireButton.style['--aim-base-y'], '-120px');
-  pointer(fireZone, 'pointermove', 2, 270, 180, 50);
-  assert.equal(controls.aimHeading, .7, 'A small shift keeps the previous heading');
-  pointer(fireZone, 'pointermove', 2, 329, 180, 100);
-  assert.equal(controls.input.aimX, 1);
-  assert.equal(controls.aimHeading, Math.PI / 2);
-  assert.equal(fireButton.style['--aim-base-x'], '-15px');
-  assert.ok(Math.abs(parseFloat(fireButton.style['--aim-thumb-x']) - 44) < 1e-10);
-  assert.equal(controls.input.x, 1);
-  assert.equal(bursts(), 1, 'Steering leaves a held charge intact');
+test('the spray button follows its own finger and returns home without steering', () => {
+  const { controls, zone, fireZone, fireButton, bursts } = setup();
+  pointer(zone, 'pointerdown');
+  pointer(zone, 'pointermove', 1, 144, 200);
+  pointer(fireZone, 'pointerdown', 2, 260, 180);
+  assert.equal(fireButton.style['--fire-offset-x'], '-40px');
+  assert.equal(fireButton.style['--fire-offset-y'], '-120px');
+  pointer(fireZone, 'pointermove', 2, 329, 120);
+  assert.equal(fireButton.style['--fire-offset-x'], '29px');
+  assert.equal(fireButton.style['--fire-offset-y'], '-180px');
+  assert.deepEqual(controls.input, { x: 1, z: 0, firing: true });
+  assert.equal(bursts(), 1, 'Dragging preserves the active shot');
   pointer(fireZone, 'pointerup', 2);
-  assert.equal(fireButton.style['--aim-base-x'], '0px');
+  assert.equal(fireButton.style['--fire-offset-x'], '0px');
+  assert.equal(fireButton.style['--fire-offset-y'], '0px');
   assert.ok(fireButton.classes.has('returning'));
   assert.deepEqual(controls.input, { ...idle, x: 1 });
-  for (const [id, x, y, time] of [[3, 375, 390, 120], [4, 220, 190, 170]]) {
-    pointer(fireZone, 'pointerdown', id, x, y, time);
-    assert.equal(controls.input.firing, true);
-    assert.equal(fireButton.style['--aim-base-x'], `${x - 300}px`);
-    assert.deepEqual(shots.at(-1), { airborne: false, heading: Math.PI / 2 });
-    pointer(fireZone, 'pointerup', id, x, y, time + 10);
-    assert.equal(controls.input.firing, false);
-  }
-  assert.equal(bursts(), 3, 'Each tap starts a fresh burst');
-});
-
-test('a flick preserves horizontal aim while raising or lowering the spray', () => {
-  const { controls, fireZone, fireButton, shots, bursts } = setup();
-  pointer(fireZone, 'pointerdown', 2, 250, 300, 0);
-  pointer(fireZone, 'pointermove', 2, 285, 300, 60);
-  assert.equal(controls.aimHeading, Math.PI / 2);
-  pointer(fireZone, 'pointermove', 2, 285, 285, 80);
-  pointer(fireZone, 'pointermove', 2, 285, 266, 105);
-  assert.equal(controls.input.airborne, true);
-  assert.equal(controls.aimHeading, Math.PI / 2);
-  assert.equal(controls.input.firing, true);
-  assert.equal(bursts(), 1, 'Pitch changes preserve a held charge');
-  pointer(fireZone, 'pointermove', 2, 286, 230, 245);
-  assert.equal(controls.aimHeading, Math.PI / 2, 'Vertical follow-through keeps the same aim');
-  pointer(fireZone, 'pointermove', 2, 286, 275, 285);
-  assert.equal(controls.input.airborne, false);
-  assert.deepEqual(shots.slice(-2), [
-    { airborne: true, heading: Math.PI / 2 },
-    { airborne: false, heading: Math.PI / 2 },
-  ]);
-  pointer(fireZone, 'pointerup', 2);
-  pointer(fireZone, 'pointerdown', 3, 300, 300, 300);
-  pointer(fireZone, 'pointermove', 3, 300, 258, 340);
-  assert.equal(controls.input.airborne, true);
-  assert.equal(controls.aimHeading, Math.PI / 2);
-  assert.equal(bursts(), 2);
-  pointer(fireZone, 'pointercancel', 3);
-  assert.equal(controls.input.airborne, false);
-  assert.equal(fireButton.classes.has('aiming-up'), false);
-});
-
-test('the first samples of a fast vertical swipe keep the old aim but a slow drag can aim north', () => {
-  const { controls, fireZone } = setup({ heading: .7 });
-  pointer(fireZone, 'pointerdown', 2, 300, 330, 0);
-  pointer(fireZone, 'pointermove', 2, 300, 310, 30);
-  assert.equal(controls.aimHeading, .7);
-  assert.equal(controls.input.airborne, false);
-  pointer(fireZone, 'pointermove', 2, 300, 300, 45);
-  assert.equal(controls.aimHeading, .7);
-  assert.equal(controls.input.airborne, true);
-  pointer(fireZone, 'pointerup', 2);
-  pointer(fireZone, 'pointerdown', 3, 330, 330, 100);
-  pointer(fireZone, 'pointermove', 3, 330, 302, 230);
-  assert.equal(controls.aimHeading, Math.PI);
-  assert.equal(controls.input.airborne, false);
 });

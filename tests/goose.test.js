@@ -73,7 +73,7 @@ test('geese load without model downloads and share geometry with independent ani
   assert.equal(a[0].geometry, b[0].geometry);
   assert.ok(a[0].geometry.attributes.position.count < 6000);
   assert.notEqual(a[0].skeleton, b[0].skeleton); assert.notEqual(first.goose.neck, second.goose.neck);
-  assert.notEqual(a[0].material, b[0].material);
+  assert.equal(a[0].material, b[0].material);
   assert.equal(a[0].geometry.attributes.skinIndex.count, a[0].geometry.attributes.position.count);
   const bounds = new THREE.Box3().setFromObject(first.root).getSize(new THREE.Vector3());
   assert.ok(Math.abs(bounds.z - 1.5) < .001, 'The reduced goose size stays consistent across instances');
@@ -87,19 +87,23 @@ test('geese load without model downloads and share geometry with independent ani
   for (let i = 0; i < 30; i++) animateEnemy(first, 1 / 60, 1, true);
   assert.ok(first.goose.neck.rotation.x > walkNeck + .4);
   first.hit = .18; animateEnemy(first, .01, 1, true);
-  assert.equal(first.materials[0].emissive.getHexString(), 'ffe58c');
-  assert.equal(second.materials[0].emissive.getHexString(), '000000');
+  assert.equal(a[0].material.emissive.getHexString(), 'ffe58c');
+  assert.equal(b[0].material.emissive.getHexString(), '000000');
   first.hit = 0; animateEnemy(first, .01, 1, false);
-  assert.equal(first.materials[0].emissive.getHexString(), '000000');
+  assert.equal(a[0].material.emissive.getHexString(), '000000');
 
-  let geometryDisposals = 0, firstDisposals = 0, secondDisposals = 0;
+  let geometryDisposals = 0, materialDisposals = 0, firstDisposals = 0, secondDisposals = 0;
+  const material = a[0].material;
   a[0].geometry.addEventListener('dispose', () => geometryDisposals++);
-  first.materials[0].addEventListener('dispose', () => firstDisposals++);
-  second.materials[0].addEventListener('dispose', () => secondDisposals++);
+  material.addEventListener('dispose', () => materialDisposals++);
+  context.mock.method(a[0].skeleton, 'dispose', () => firstDisposals++);
+  context.mock.method(b[0].skeleton, 'dispose', () => secondDisposals++);
   disposeEnemy(first);
-  assert.equal(firstDisposals, 1); assert.equal(secondDisposals, 0); assert.equal(geometryDisposals, 0);
+  assert.equal(firstDisposals, 1); assert.equal(secondDisposals, 0);
   animateEnemy(second, .1, 1, false); disposeEnemy(second);
-  assert.equal(secondDisposals, 1); assert.equal(geometryDisposals, 0);
+  assert.equal(secondDisposals, 1);
+  assert.equal(geometryDisposals, 0); assert.equal(materialDisposals, 0);
+
 });
 
 test('the goose body can be hit by both short and charged ground spray using its actual collision profile', () => {

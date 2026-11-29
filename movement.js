@@ -32,24 +32,22 @@ export function smoothTouchHeading(heading, target, dt) {
   return smoothAimHeading(heading, target, dt, 10, 20);
 }
 
-export function movePlayer(player, city, { keys, touch, dt, firing, height, speedMultiplier = 1, cursorHeading = null, shotHeading = null, touchHeading = null, steerWithMouse = false }) {
+export function movePlayer(player, city, { keys, touch, dt, firing, height, speedMultiplier = 1, cursorHeading = null, shotHeading = null, steerWithMouse = false }) {
   const touchStrength = Math.hypot(touch.x, touch.z);
   const x = touchStrength ? touch.x : Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
   const z = touchStrength ? touch.z : Number(keys.has('KeyS')) - Number(keys.has('KeyW'));
   const turn = touchStrength ? 0 : Number(keys.has('ArrowLeft')) - Number(keys.has('ArrowRight'));
   const throttle = touchStrength ? 0 : Number(keys.has('ArrowUp')) - Number(keys.has('ArrowDown'));
   const directStrength = Math.hypot(x, z);
-  const touchAim = touch.aimX || touch.aimZ ? Math.atan2(touch.aimX, touch.aimZ) : touchHeading;
   const mouseSteering = steerWithMouse && !touchStrength;
   const mouseHeading = touchStrength ? null : shotHeading ?? (mouseSteering ? cursorHeading : null);
   player.targetHeading ??= player.heading;
   turnPlayer(player, turn * (firing ? 1.7 : 3.2), dt);
   if (!touchStrength && !turn && !throttle && directStrength && !mouseSteering) player.targetHeading = Math.atan2(x, z);
 
-  if (touchAim !== null) {
-    player.heading = player.targetHeading = smoothTouchHeading(player.heading, touchAim, dt);
-  } else if (touchStrength) {
-    player.targetHeading = player.heading;
+  if (touchStrength) {
+    player.targetHeading = Math.atan2(x, z);
+    player.heading = smoothTouchHeading(player.heading, player.targetHeading, dt);
   } else if (mouseHeading !== null) {
     player.heading = smoothAimHeading(player.heading, mouseHeading, dt, 20, 45, .025);
     if (!turn && (mouseSteering || (!throttle && !directStrength))) player.targetHeading = player.heading;
@@ -63,7 +61,7 @@ export function movePlayer(player, city, { keys, touch, dt, firing, height, spee
   player.dz = Math.cos(player.heading);
   player.root.rotation.y = player.heading;
 
-  // WASD and touch directions are independent of aim and arrow throttle.
+  // Movement stays screen-relative for WASD and the left stick.
   const directScale = Math.max(1, directStrength);
   const moveX = x / directScale + throttle * Math.sin(player.targetHeading);
   const moveZ = z / directScale + throttle * Math.cos(player.targetHeading);

@@ -26,6 +26,10 @@ const PASSERBY_LANE_OFFSET = 1.35;
 const CAMEO_JOG_SPEED = 2.8;
 const FIRST_BUSY_CAMEO_DISTANCE = 22;
 const RUNNER_COLLISION_DAMAGE = 1;
+const REAR_TRAM_LEAD = 29;
+const REAR_TRAM_CLOSING_SPEED = 10;
+const REAR_TRAM_EXIT_GAP = 120;
+const REAR_TRAM_JUNCTION_BUFFER = 15;
 
 export const ROADWORK_TYPES = Object.freeze(['cone', 'tractor', 'barrier', 'trench']);
 const PROFILES = {
@@ -40,6 +44,7 @@ const PROFILES = {
   trench: { halfLength: 2.8, width: 1.65, depth: 3.4, size: 1.2, hitHeight: .3 },
   tram: { halfLength: 7.6, width: 1.75, depth: 8.15, size: 1.3, hitHeight: 1.7 },
 };
+const REAR_TRAM_PASS_TIME = (REAR_TRAM_LEAD + PROFILES.tram.depth + .6) / REAR_TRAM_CLOSING_SPEED;
 export const trafficProfile = kind => PROFILES[kind] ?? PROFILES.bike;
 
 // Progress runs forward along the course; oncoming traffic decreases progress.
@@ -72,7 +77,11 @@ function contactFraction(x0, gap0, x1, gap1, width, depth) {
   return enter <= Math.min(1, xFar, zFar) ? enter : null;
 }
 
-export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, riderKinds = ['bike', 'scooter'], lanes = RUN_LANES, tramChance = 0, tramRushFactor = .5, tramStartDelay = 0, tramRoute = null, roadworkKinds = ROADWORK_TYPES, roadworkDensity = 1, crossingPoints = [], startSpeed = 9, speedLimit = 17, acceleration = .08, variety = false, cameoShoulder, busy = false } = {}) {
+export function roadworkBlocksMedkit(kit, x, progress, depth) {
+  return kit.x === x && Math.abs(progress + kit.z) < depth + 8;
+}
+
+export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, riderKinds = ['bike', 'scooter'], lanes = RUN_LANES, tramLanes = lanes, openingTrams = false, rearTramChance = 0, tramChance = 0, tramRushFactor = .5, tramStartDelay = 0, tramRoute = null, roadworkKinds = ROADWORK_TYPES, roadworkLanes = lanes, crossingSpeedScale = 1, roadworkDensity = 1, crossingPoints = [], medkitSites = [], startSpeed = 9, speedLimit = 17, acceleration = .08, variety = false, cameoShoulder, busy = false } = {}) {
   if (!Number.isFinite(length) || length <= 0) throw new Error('Runner length must be positive');
   if (!Array.isArray(riderKinds) || !riderKinds.length || riderKinds.some(kind => !canSpray(kind))) throw new Error('Runner requires supported rider kinds');
   if (!Array.isArray(lanes) || lanes.length < 2 || lanes.some((x, i) => !Number.isFinite(x) || (i && x <= lanes[i - 1]))) throw new Error('Runner lanes must be ordered positions');
@@ -84,21 +93,27 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
   if (!Number.isFinite(tramStartDelay) || tramStartDelay < 0) throw new Error('Invalid tram start delay');
   if (tramRoute !== null && typeof tramRoute !== 'function') throw new Error('Invalid tram route');
   if (!Array.isArray(roadworkKinds) || roadworkKinds.some(kind => !ROADWORK_TYPES.includes(kind))) throw new Error('Invalid roadwork kinds');
+  if (!Array.isArray(roadworkLanes) || roadworkLanes.some(x => !lanes.includes(x))) throw new Error('Roadwork lanes must be runner lanes');
+  if (!Number.isFinite(crossingSpeedScale) || crossingSpeedScale <= 0) throw new Error('Invalid crossing speed scale');
   if (!Number.isFinite(roadworkDensity) || roadworkDensity < 1) throw new Error('Invalid roadwork density');
   if (![startSpeed, speedLimit, acceleration].every(Number.isFinite) || startSpeed <= 0 || speedLimit < startSpeed || acceleration < 0) throw new Error('Invalid runner speed');
   if (!Array.isArray(crossingPoints) || crossingPoints.some((p, i) => !Number.isFinite(p) || p <= 50 || p >= length - 30 || (i && p <= crossingPoints[i - 1]))) throw new Error('Invalid crossing points');
+  if (!Array.isArray(tramLanes) || !tramLanes.length || tramLanes.some(x => !lanes.includes(x))) throw new Error('Tram tracks must be runner lanes');
+  if (!Number.isFinite(rearTramChance) || rearTramChance < 0 || rearTramChance > 1) throw new Error('Invalid rear tram chance');
   lanes = [...lanes];
   const regularRiders = riderKinds.filter(kind => kind !== 'goose' && !isCameo(kind));
   const cameoRiders = [...new Set(riderKinds.filter(isCameo))], hasGeese = riderKinds.includes('goose');
   const availableCameos = [...cameoRiders];
   const startLane = Math.floor((lanes.length - 1) / 2);
-  const encounters = createEncounters({ random, variety, tramChance, tramRushFactor, roadworkDensity, roadworks: roadworkKinds.length > 0 });
+  const encounters = createEncounters({ random, variety, tramChance, tramRushFactor, roadworkDensity, crossingSpeedScale, roadworks: roadworkKinds.length > 0 });
   const crossings = crossingPoints.map((progress, i) => ({ progress, side: i % 2 ? 1 : -1, phase: 'approach', launched: 0, launchAt: Infinity, nextLaunchAt: Infinity }));
   const maxSpeed = speedLimit * RUNNER_BOOST;
   const firstCameoDistance = busy ? FIRST_BUSY_CAMEO_DISTANCE : 0;
   const state = { distance: 0, elapsed: 0, speed: startSpeed, cruiseSpeed: startSpeed, throttle: 0, x: lanes[startLane], lane: startLane, invulnerable: 0, hitStop: 0, passed: 0, cleared: 0, bonus: 0, finished: false, traffic: [], crossings };
   let nextSpawn = 0, nextId = 0, safeLane = startLane, nextCameo = firstCameoDistance, lastCameoSide = 0;
-  let nextGeese = 0; // Start with a goose row, subject to the usual traffic spacing.
+  const limitedRoadworks = roadworkLanes.length < lanes.length;
+  const trafficSpacing = limitedRoadworks ? .55 : .7;
+  let rearTramEligible, nextRoadwork = tramStartDelay + 22, nextGeese = 0; // Start with a goose row, subject to the usual traffic spacing.
   const oldPose = {}, pose = {};
   function arrivalTime(distance) {
     if (distance <= 0) return 0;
@@ -175,19 +190,35 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
       Object.assign(crossing, { side, phase: 'approach', launched: 0, launchAt: Infinity, nextLaunchAt: Infinity, passes: encounters.crossing(crossing.progress, side, lanes) });
     }
   }
+  // Give the overtake an entire stretch between junctions, even at full boost.
+  function planRearTram() {
+    if (!rearTramChance || (random() >= rearTramChance && rearTramChance < 1)) return Infinity;
+    const gaps = crossingPoints.filter((point, i) =>
+      (crossingPoints[i + 1] ?? length) - point >= maxSpeed * REAR_TRAM_PASS_TIME + 2 * REAR_TRAM_JUNCTION_BUFFER);
+    return gaps.length ? gaps[choose(gaps.length)] + REAR_TRAM_JUNCTION_BUFFER : Infinity;
+  }
   resetCrossings();
+  rearTramEligible = planRearTram();
   function reset() {
     Object.assign(state, { distance: 0, elapsed: 0, speed: startSpeed, cruiseSpeed: startSpeed, throttle: 0, x: lanes[startLane], lane: startLane, invulnerable: 0, hitStop: 0, passed: 0, cleared: 0, bonus: 0, finished: false });
     encounters.reset(); resetCrossings();
     state.traffic.length = 0; nextSpawn = 0; nextId = 0; safeLane = startLane; nextCameo = firstCameoDistance; lastCameoSide = 0; nextGeese = 0;
+    rearTramEligible = planRearTram();
+    nextRoadwork = tramStartDelay + 22;
     availableCameos.splice(0, availableCameos.length, ...cameoRiders);
   }
-  function row() {
+  function rollRoadworks(goose, encounter) {
+    return !goose && roadworkKinds.length > 0 && roadworkLanes.length > 0
+      && (variety ? random() < Math.min(.98, encounter.roadworkChance + (busy ? .1 : 0)) : choose(4) === 0);
+  }
+  function row(rear) {
     const encounter = encounters.row();
     const choices = [safeLane - 1, safeLane, safeLane + 1].filter(lane => lane >= 0 && lane < lanes.length);
-    const goose = hasGeese && state.distance >= nextGeese;
-    const tram = !goose && tramChance > 0 && state.distance >= tramStartDelay && random() < encounter.tramChance;
-    const roadworks = !goose && !tram && roadworkKinds.length > 0 && (variety ? random() < Math.min(.98, encounter.roadworkChance + (busy ? .1 : 0)) : choose(4) === 0);
+    const openingPair = openingTrams && tramChance > 0 && state.distance < 1;
+    const goose = !openingPair && hasGeese && state.distance >= nextGeese;
+    const priorityRoadworks = limitedRoadworks && state.distance >= nextRoadwork && rollRoadworks(goose, encounter);
+    const tram = openingPair || (!goose && !priorityRoadworks && tramChance > 0 && state.distance >= tramStartDelay && random() < encounter.tramChance);
+    const roadworks = priorityRoadworks || (!limitedRoadworks && !tram && rollRoadworks(goose, encounter));
     const speed = tram ? 7.5 : roadworks ? 0 : goose ? 3.35 : encounter.riderSpeed;
     // Reserve arrival times, not world-space spacing: parked roadworks and
     // oncoming riders must not converge into an unavoidable three-lane wall.
@@ -199,13 +230,13 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
     const minSpeed = Math.min(speedLimit, startSpeed + state.elapsed * acceleration) * RUNNER_BRAKE;
     const spacingSpeed = Math.min(speedLimit, startSpeed + (state.elapsed + 5) * acceleration) * RUNNER_BOOST;
     const groupDepth = tram ? PROFILES.tram.depth : roadworks ? Math.max(...roadworkKinds.map(kind => trafficProfile(kind).depth)) : goose ? PROFILES.goose.depth : PROFILES.bike.depth;
-    for (const agent of state.traffic) if (!agent.cleared && !agent.crossing && !isCameo(agent.kind)) {
+    for (const agent of state.traffic) if (!agent.cleared && !agent.crossing && !agent.rear && !isCameo(agent.kind)) {
       const gap = agent.progress - state.distance, depth = trafficProfile(agent.kind).depth;
       const relativeSpeed = speed - agent.speed;
       // Keep the next front behind the previous rear for every achievable
       // speed, including braking beside a rider then boosting at roadworks.
       const clearTime = Math.max(0, (gap + depth) / ((relativeSpeed > 0 ? minSpeed : maxSpeed) + agent.speed));
-      const requiredGap = gap + depth + groupDepth + relativeSpeed * clearTime + .7 * (spacingSpeed + speed);
+      const requiredGap = gap + depth + groupDepth + relativeSpeed * clearTime + trafficSpacing * (spacingSpeed + speed);
       arrival = Math.max(arrival, requiredGap / (state.speed + speed));
     }
     if (arrival > Math.max(5, minPreview + 1.5) || state.traffic.length + 2 > TRAFFIC_CAPACITY) return;
@@ -213,14 +244,27 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
     const guestTargetX = guest?.panicSide === undefined
       ? guest?.jogX ?? guest?.x
       : guest.panicSide * cameoShoulder;
+    const rearStart = rear ? state.distance : rearTramEligible;
+    let rearEnd = Infinity;
+    if (rearStart < Infinity) {
+      // Even under braking followed by a boost, later rows can approach as
+      // soon as the tram's tail has cleared the runner.
+      const rearPassTime = rear ? (rear.z + PROFILES.tram.depth + .6) / REAR_TRAM_CLOSING_SPEED : REAR_TRAM_PASS_TIME;
+      const timeUntilRear = Math.max(0, rearStart - state.distance) / minSpeed;
+      const rearBoostSpeed = Math.min(speedLimit, state.cruiseSpeed + (timeUntilRear + rearPassTime) * acceleration) * RUNNER_BOOST;
+      rearEnd = rearStart + rearBoostSpeed * rearPassTime;
+    }
     const candidates = [];
     for (let lane = 0; lane < lanes.length; lane++) {
+      if (tram && !tramLanes.includes(lanes[lane])) continue;
+      if (roadworks && !roadworkLanes.includes(lanes[lane])) continue;
       if (!tram && !roadworks && !goose && !regularRiders.length) continue;
       const kind = tram ? 'tram' : roadworks ? roadworkKinds[choose(roadworkKinds.length)] : goose ? 'goose' : regularRiders[choose(regularRiders.length)];
       const profile = trafficProfile(kind);
       const progress = state.distance + arrival * closingSpeed + (tramChance > 0 ? profile.depth : 0);
       if (kind !== 'tram' && progress > length) continue;
-      if (guest && Math.min(Math.abs(guest.x - lanes[lane]), Math.abs(guestTargetX - lanes[lane])) < profile.width + .55) {
+      if (roadworks && medkitSites.some(kit => roadworkBlocksMedkit(kit, lanes[lane], progress, profile.depth))) continue;
+      if (!tram && guest && Math.min(Math.abs(guest.x - lanes[lane]), Math.abs(guestTargetX - lanes[lane])) < profile.width + .55) {
         const gap = progress - guest.progress;
         const arrivalGap = gap - speed * Math.max(1, STUMBLE_DURATION - (guest.stumbleTime ?? STUMBLE_DURATION));
         const clearance = profile.halfLength + 3.5;
@@ -230,7 +274,11 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
       // only escape lane while a scooter shoots out of a side street.
       const gap = progress - state.distance;
       const meetFrom = gap * minSpeed / (minSpeed + speed), meetTo = gap * maxSpeed / (maxSpeed + speed);
-      if (crossings.some(c => c.phase !== 'clear' && c.progress - state.distance + 22 + profile.depth >= meetFrom && c.progress - state.distance - 22 - profile.depth <= meetTo)) continue;
+      if (state.distance + meetTo + profile.depth >= rearStart
+        && state.distance + meetFrom - profile.depth <= rearEnd) continue;
+      if (crossings.some(c => c.phase !== 'clear'
+        && c.progress - state.distance + 22 + profile.depth >= meetFrom
+        && c.progress - state.distance - 22 - profile.depth <= meetTo)) continue;
       const agent = { id: nextId, lane, safeLane, row: state.elapsed, encounter: encounter.pattern, progress, speed, kind, color: tram || goose ? kind : TRAFFIC_COLORS[choose(3)], hp: roadworks || tram ? 1.5 : riderHealth(kind), x: lanes[lane], z: state.distance - progress, size: profile.size, hitHeight: profile.hitHeight, alive: true, hit: false, passed: false, hitUntil: 0 };
       if (state.traffic.some(existing => trafficRoutesConflict(agent, existing))) continue;
       candidates.push(agent);
@@ -247,8 +295,35 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
     for (const agent of group) {
       agent.id = nextId++; agent.safeLane = safeLane; agent.spawnTime = state.elapsed; state.traffic.push(agent);
     }
+    if (roadworks && limitedRoadworks) nextRoadwork = state.distance + 44;
     if (goose) nextGeese = state.distance + (crossings.length ? 86 : 70) + choose(21);
     return true;
+  }
+
+  function spawnRearTram() {
+    if (state.distance < rearTramEligible || state.traffic.length >= TRAFFIC_CAPACITY) return;
+    const profile = PROFILES.tram;
+    const boostSpeed = Math.min(speedLimit, state.cruiseSpeed + REAR_TRAM_PASS_TIME * acceleration) * RUNNER_BOOST;
+    const passEnd = state.distance + REAR_TRAM_PASS_TIME * boostSpeed;
+    if (passEnd > length - 35 || crossings.some(c =>
+      c.progress + REAR_TRAM_JUNCTION_BUFFER > state.distance && c.progress - REAR_TRAM_JUNCTION_BUFFER < passEnd)) return;
+    // Reserve enough road to finish the overtake even if the hero accelerates.
+    if (state.traffic.some(agent => !agent.cleared && !isCameo(agent.kind)
+      && agent.progress + trafficProfile(agent.kind).depth >= state.distance
+      && agent.progress - trafficProfile(agent.kind).depth <= passEnd + agent.speed * REAR_TRAM_PASS_TIME)) return;
+    const tracks = tramLanes.filter(x => lanes[safeLane] !== x
+      && !state.traffic.some(agent => !agent.cleared && agent.x === x
+        && agent.progress + trafficProfile(agent.kind).depth >= state.distance - REAR_TRAM_LEAD - profile.depth));
+    if (!tracks.length) return;
+    const x = tracks[choose(tracks.length)];
+    const agent = {
+      id: nextId++, lane: lanes.indexOf(x), safeLane, kind: 'tram', color: 'tram', rear: true,
+      progress: state.distance - REAR_TRAM_LEAD, speed: -state.speed - REAR_TRAM_CLOSING_SPEED,
+      x, z: REAR_TRAM_LEAD, size: profile.size, hitHeight: profile.hitHeight,
+      alive: true, hit: false, passed: false, spawnTime: state.elapsed,
+    };
+    state.traffic.push(agent);
+    rearTramEligible = Infinity;
   }
 
   function clearToStumble(guest) {
@@ -257,7 +332,7 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
       if (agent === guest || agent.cleared || agent.recoiling || isCameo(agent.kind)) return false;
       const profile = trafficProfile(agent.kind);
       const gap = agent.progress - guest.progress;
-      if (Math.abs(gap) >= profile.halfLength + 4 + agent.speed * STUMBLE_DURATION) return false;
+      if (Math.abs(gap) >= profile.halfLength + 4 + Math.abs(agent.speed) * STUMBLE_DURATION) return false;
       const lateralGap = Math.abs(agent.x - guest.x);
       // An approaching tram may still be curving towards its straight lane.
       const laneGap = agent.kind === 'tram' && tramRoute ? Math.abs(lanes[agent.lane] - guest.x) : lateralGap;
@@ -402,8 +477,10 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
         const target = lanes[state.lane], change = target - state.x;
         state.x += Math.sign(change) * Math.min(Math.abs(change), 13 * step);
         const cameoWindow = reserveCameoWindow();
+        spawnRearTram();
         if (!cameoWindow && state.elapsed >= nextSpawn && state.distance < length - 65) {
-          const spawned = row();
+          const rear = state.traffic.find(agent => agent.rear && !agent.passed);
+          const spawned = row(rear);
           const minimumSpacing = busy ? (crossings.length ? 1 : 1.48) : 0;
           nextSpawn = state.elapsed + (spawned ? Math.max(minimumSpacing, encounters.delay(state.distance)) : .15);
         }
@@ -447,7 +524,11 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
           const oldGap = traffic.progress - oldDistance;
           const oldTrafficX = traffic.x ?? lanes[traffic.lane];
           if (traffic.crossing) traffic.x += traffic.vx * step;
-          else { traffic.progress -= traffic.speed * step; traffic.x = lanes[traffic.lane]; }
+          else {
+            if (traffic.rear) traffic.speed = -(state.distance - oldDistance) / step - REAR_TRAM_CLOSING_SPEED;
+            traffic.progress -= traffic.speed * step;
+            traffic.x = lanes[traffic.lane];
+          }
           const gap = traffic.progress - state.distance;
           traffic.z = -gap;
           const routedTram = traffic.kind === 'tram' && tramRoute;
@@ -497,7 +578,7 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
             const depth = agent.crossing ? profile.width : profile.depth;
             const crossedAway = agent.crossing && (agent.vx > 0
               ? agent.x > lanes.at(-1) + profile.depth + .6 : agent.x < lanes[0] - profile.depth - .6);
-            if (gap < -depth - .6 || crossedAway) {
+            if ((agent.rear ? gap > depth + .6 : gap < -depth - .6) || crossedAway) {
               agent.passed = true;
               if (!agent.hit && !agent.cleared) {
                 passed++; state.passed++;
@@ -507,7 +588,7 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
               }
             }
           }
-          if (gap < -12 || (agent.crossing && Math.abs(agent.x) > 19) || (agent.cleared && state.elapsed - agent.clearedAt > .6)) state.traffic.splice(i, 1);
+          if ((agent.rear ? gap > REAR_TRAM_EXIT_GAP : gap < -12) || (agent.crossing && Math.abs(agent.x) > 19) || (agent.cleared && state.elapsed - agent.clearedAt > .6)) state.traffic.splice(i, 1);
         }
         state.finished = state.distance >= length;
       }

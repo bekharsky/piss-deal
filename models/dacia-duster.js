@@ -9,13 +9,16 @@ const MODEL_YAW = Math.PI; // The source model points down -Z; the map model poi
 const MODEL_HALF_LENGTH = 5.325 * MODEL_SCALE.z / 2;
 const MODEL_HALF_WIDTH = 2.48 * MODEL_SCALE.x / 2;
 const MODEL_HEIGHT = 1.91 * MODEL_SCALE.y;
+const WARNING_HEALTH = .5;
+const SLOW_FLASH_HZ = 1;
+const FAST_FLASH_HZ = 2.8;
 
 let modelPromise;
 
 export function prepareDaciaDuster() {
   if (!modelPromise) {
     modelPromise = (async () => {
-      const [{ MeshoptDecoder }] = await Promise.all([import('meshoptimizer/decoder')]);
+      const { MeshoptDecoder } = await import('meshoptimizer/decoder');
       const loader = new GLTFLoader();
       loader.setMeshoptDecoder(MeshoptDecoder);
       const gltf = await loader.loadAsync(MODEL_URL.href);
@@ -75,6 +78,8 @@ export function createDaciaDuster(parent, { x = 7, z = -14.5, rotation = Math.PI
   const halfX = sideways ? MODEL_HALF_LENGTH : MODEL_HALF_WIDTH;
   const halfZ = sideways ? MODEL_HALF_WIDTH : MODEL_HALF_LENGTH;
   const collider = { height: MODEL_HEIGHT + .03 };
+  let flashing = false;
+  let warningPhase = 0;
   const target = {
     kind: 'dacia-duster', root, x, z, size: 2.1, hitHeight: MODEL_HEIGHT * .54,
     hp: 28, maxHp: 28, nextJetHit: 0, age: 1, alive: true, airborne: false, hit: 0,
@@ -85,15 +90,28 @@ export function createDaciaDuster(parent, { x = 7, z = -14.5, rotation = Math.PI
       Object.assign(collider, { minX: x - halfX, maxX: x + halfX, minZ: z - halfZ, maxZ: z + halfZ });
     },
     attachModel(source) {
-      if (target.modelRoot || !root.parent || !target.alive) return;
+      if (target.modelRoot || !root.parent) return;
       const instance = cloneModel(source);
       target.modelRoot = instance.placement;
       target.paintMaterials = instance.paintMaterials;
       root.add(target.modelRoot);
+      flashing = false;
+      target.update(0);
     },
     update(dt) {
       target.hit = Math.max(0, target.hit - dt);
-      const flashing = target.hit > 0;
+      const health = target.hp / target.maxHp;
+      const warning = target.alive && health > 0 && health <= WARNING_HEALTH;
+      let nextFlash = target.alive && target.hit > 0;
+      if (warning) {
+        const rate = THREE.MathUtils.lerp(SLOW_FLASH_HZ, FAST_FLASH_HZ, 1 - health / WARNING_HEALTH);
+        warningPhase = (warningPhase + dt * rate) % 1;
+        nextFlash = warningPhase < .45;
+      } else {
+        warningPhase = 0;
+      }
+      if (nextFlash === flashing) return;
+      flashing = nextFlash;
       for (const paint of target.paintMaterials) {
         if (flashing) {
           paint.material.emissive.set('#f5d48c');
@@ -103,6 +121,14 @@ export function createDaciaDuster(parent, { x = 7, z = -14.5, rotation = Math.PI
           paint.material.emissiveIntensity = paint.intensity;
         }
       }
+    },
+    dispose() {
+      // Geometry, textures and unpainted materials belong to the loaded template.
+      for (const paint of target.paintMaterials) paint.material.dispose();
+      target.paintMaterials.length = 0;
+      target.modelRoot?.removeFromParent();
+      target.modelRoot = null;
+      root.removeFromParent();
     },
     reset() {
       target.hp = target.maxHp;
@@ -116,15 +142,9 @@ export function createDaciaDuster(parent, { x = 7, z = -14.5, rotation = Math.PI
 
   target.parkAt(x, z);
 
-  if (modelPromise) {
-    modelPromise.then(source => target.attachModel(source), error => {
-      console.warn('Could not load the Renault Duster model:', error);
-    });
-  } else {
-    prepareDaciaDuster().then(source => target.attachModel(source), error => {
-      console.warn('Could not load the Renault Duster model:', error);
-    });
-  }
+  prepareDaciaDuster().then(source => target.attachModel(source), error => {
+    console.warn('Could not load the Renault Duster model:', error);
+  });
 
   return target;
 }

@@ -29,7 +29,7 @@ function crosses(c, x, y, z, tx, ty, tz, r) {
 // Gameplay queries use simple collision data, independently of rendered meshes.
 export function createNavigation({ bounds, colliders = [], dynamicColliders = () => [] }) {
   // Most spray segments and movement steps are much shorter than a block.
-  // Use the block's static colliders when the whole expanded query fits in it.
+  // Short queries can use the static buckets they touch, even across a cell edge.
   const bucketSize = 6;
   const bucketWidth = Math.ceil((bounds.maxX - bounds.minX) / bucketSize) + 1;
   const bucketDepth = Math.ceil((bounds.maxZ - bounds.minZ) / bucketSize) + 1;
@@ -73,10 +73,23 @@ export function createNavigation({ bounds, colliders = [], dynamicColliders = ()
   function segmentClear(x, y, z, tx, ty, tz, r, allowOutsideOrigin = false, ignoreColliders = []) {
     // Gameplay stays inside the map. A camera can look in from beyond its edge.
     if ((!allowOutsideOrigin && outside(x, z, r)) || outside(tx, tz, r)) return false;
-    const ignored = ignoreColliders.length ? new Set(ignoreColliders) : null;
-    const nearby = localColliders(Math.min(x, tx) - r, Math.min(z, tz) - r, Math.max(x, tx) + r, Math.max(z, tz) + r);
-    for (const c of nearby) if (!ignored?.has(c) && crosses(c, x, y, z, tx, ty, tz, r)) return false;
-    for (const c of dynamicColliders()) if (!ignored?.has(c) && crosses(c, x, y, z, tx, ty, tz, r)) return false;
+    const minX = bucketX(Math.min(x, tx) - r), minZ = bucketZ(Math.min(z, tz) - r);
+    const maxX = bucketX(Math.max(x, tx) + r), maxZ = bucketZ(Math.max(z, tz) + r);
+    if (minX >= 0 && minZ >= 0 && maxX < bucketWidth && maxZ < bucketDepth
+      && (maxX - minX + 1) * (maxZ - minZ + 1) <= 9) {
+      for (let row = minZ; row <= maxZ; row++) {
+        for (let col = minX; col <= maxX; col++) {
+          for (const c of buckets[row * bucketWidth + col]) {
+            if (!ignoreColliders.includes(c) && crosses(c, x, y, z, tx, ty, tz, r)) return false;
+          }
+        }
+      }
+    } else {
+      for (const c of colliders) {
+        if (!ignoreColliders.includes(c) && crosses(c, x, y, z, tx, ty, tz, r)) return false;
+      }
+    }
+    for (const c of dynamicColliders()) if (!ignoreColliders.includes(c) && crosses(c, x, y, z, tx, ty, tz, r)) return false;
     return true;
   }
 

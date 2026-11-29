@@ -138,6 +138,9 @@ export function createSleighCache(scene, world, parts) {
 
   return {
     clear,
+    distanceTo({ x, z }) {
+      return model ? Math.hypot(root.position.x - x, root.position.z - z) : Infinity;
+    },
     place(point, index) {
       models.forEach((piece, position) => { piece.visible = position === index; });
       model = models[index];

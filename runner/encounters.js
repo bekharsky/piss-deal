@@ -1,6 +1,6 @@
 // Encounter choices are made by the simulation, never by the render loop.
 // A seeded RNG therefore reproduces the same run and pause consumes no rolls.
-export function createEncounters({ random, variety, tramChance, roadworks, roadworkDensity = 1, tramRushFactor = .5 }) {
+export function createEncounters({ random, variety, tramChance, roadworks, roadworkDensity = 1, tramRushFactor = .5, crossingSpeedScale = 1 }) {
   const roll = (a, b) => a + Math.max(0, Math.min(1, random())) * (b - a);
   const pick = values => values[Math.min(values.length - 1, Math.floor(roll(0, values.length)))];
   let pattern = 'flow', until = 45, pack = 0;
@@ -37,12 +37,14 @@ export function createEncounters({ random, variety, tramChance, roadworks, roadw
     crossing(progress, side, lanes) {
       const near = side < 0 ? 0 : lanes.length - 1, far = side < 0 ? lanes.length - 1 : 0;
       const reverse = variety && random() < .5;
+      const targetsCenter = variety && lanes.length > 2 && random() < .7;
       return [0, 1].map(index => {
-        const targetLane = (index === 0) !== reverse ? near : far;
+        const targetsNearSide = (index === 0) !== reverse;
+        const targetLane = targetsNearSide ? (targetsCenter ? Math.floor(lanes.length / 2) : near) : far;
         return {
           progress: progress + (index === 0 ? variety ? roll(-6.5, -5.5) : -6 : variety ? roll(7, 8.5) : 7),
-          speed: variety ? roll(17, 22) : index === 0 ? 18 : 20,
-          targetLane, bias: targetLane === near ? .8 : -.8, launchAt: Infinity,
+          speed: (variety ? roll(17, 22) : index === 0 ? 18 : 20) * crossingSpeedScale,
+          targetLane, bias: targetsNearSide ? (targetsCenter ? 1.14 : .8) : -.8, launchAt: Infinity,
         };
       });
     },

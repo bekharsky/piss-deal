@@ -7,7 +7,7 @@ import { createSleighAssembly } from '../sleigh-assembly.js';
 import { createSleighIntro } from '../sleigh-intro.js';
 import { createVictoryFlight } from '../victory-flight.js';
 import { randomSleighCachePoint, sleighGuardPosts, spacedGuardPosts } from '../sleigh-search.js';
-import { arenaBalance, OPENING_GOOSE_RADIUS, placeArenaPatrols, placeOpeningGeese } from '../arena-layout.js';
+import { arenaBalance, OPENING_GOOSE_RADIUS, placeArenaBonuses, placeArenaPatrols, placeOpeningGeese } from '../arena-layout.js';
 import { maps } from '../maps/index.js';
 import { createGameCamera } from '../world/game-camera.js';
 
@@ -110,6 +110,27 @@ test('each arena fills separate guard posts and distributes patrols away from th
   }
 });
 
+test('arena bonuses fill open ground and stay clear of reserved spots and each other', () => {
+  const arenas = maps.filter(district => district.mode !== 'runner');
+  for (const [index, district] of arenas.entries()) {
+    const world = district.create();
+    try {
+      const player = { ...world.spawn, radius: .736 };
+      const [cache] = world.pickupPoints('sleigh', .85);
+      const reserved = (district.passageAmbushes ?? []).flatMap(({ goose, bonus }) => [goose, bonus]);
+      world.routeTo(player.x, player.z);
+      const bonuses = placeArenaBonuses(world, player, cache, reserved, index + 1);
+      assert.equal(bonuses.length, [9, 10, 11, 11][index], district.id);
+      const occupied = [player, cache, ...reserved];
+      for (const { point } of bonuses) {
+        assert.ok(world.pickupPoint(point, .89), district.id);
+        assert.ok(occupied.every(other => Math.hypot(point.x - other.x, point.z - other.z) >= 3), district.id);
+        occupied.push(point);
+      }
+    } finally { world.dispose(); }
+  }
+});
+
 test('the turntable fits one piece per district and clears pieces when a new game starts', () => {
   const parts = createSleighParts();
   assert.equal(parts.length, maps.length);
@@ -139,14 +160,17 @@ test('the turntable fits one piece per district and clears pieces when a new gam
   assert.equal(parts.filter(part => part.model.visible).length, 1);
 });
 
-test('the final assembly gives the completed sleigh a full turn before departure', () => {
+test('the final assembly plays its fanfare on opening and gives the sleigh a full turn before departure', () => {
   const parts = createSleighParts();
   const fields = { hidden: false, textContent: '' };
   const overlay = { querySelector: () => fields, classList: { add() {}, remove() {} } };
   const assembly = createSleighAssembly(parts, overlay);
   let fanfares = 0;
-  assembly.start(parts.length - 1, false, null, () => { fanfares++; });
-  assert.equal(fanfares, 0);
+  assembly.start(parts.length - 1, false, null, () => {
+    assert.equal(overlay.hidden, false);
+    fanfares++;
+  });
+  assert.equal(fanfares, 1);
   assert.equal(assembly.update(2.1), false);
   assert.equal(fanfares, 1);
   const turntable = parts[0].model.parent;

@@ -404,9 +404,10 @@ function buildKamppi(root) {
 
   const tram = createTram(root, { z: TRAM_Z, display: '', extent: 52, initialWait: 9 });
   let tramCell = null;
+  const tramColliders = [[], [tram.collider]];
   return {
     colliders, buildings,
-    dynamicColliders: () => tram.root.visible ? [tram.collider] : [],
+    dynamicColliders: () => tramColliders[Number(tram.root.visible)],
     reset() { tram.reset(); tramCell = null; },
     update(dt, actors, navigation) {
       tram.update(dt, actors, navigation);

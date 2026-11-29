@@ -309,9 +309,10 @@ function buildSenateSquare(root) {
 
   const tram = createTram(root, { z: TRAM_Z, display: '7', extent: 44, initialWait: 8 });
   let tramCell = null;
+  const tramColliders = [[], [tram.collider]];
   return {
     colliders, buildings,
-    dynamicColliders: () => tram.root.visible ? [tram.collider] : [],
+    dynamicColliders: () => tramColliders[Number(tram.root.visible)],
     reset() { tram.reset(); tramCell = null; },
     update(dt, actors, navigation) {
       tram.update(dt, actors, navigation);

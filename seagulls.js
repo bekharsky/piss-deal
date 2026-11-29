@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createGullFlight, RUNNER_GULL_COUNT } from './gull-flight.js';
 import { disposeObject } from './world/dispose.js';
 
@@ -10,6 +11,22 @@ export function createSeagulls(scene, world, callbacks = {}) {
   const gold = new THREE.MeshStandardMaterial({ color: '#e7af42', roughness: .7 });
   const black = new THREE.MeshStandardMaterial({ color: '#222e33', roughness: .8 });
   const sphere = new THREE.SphereGeometry(1, 10, 7);
+  function mergeSphereParts(parts) {
+    const pieces = parts.map(([x, y, z, width, height, depth]) =>
+      sphere.clone().scale(width, height, depth).translate(x, y, z));
+    const geometry = mergeGeometries(pieces);
+    for (const piece of pieces) piece.dispose();
+    return geometry;
+  }
+  const bodyGeometry = mergeSphereParts([
+    [0, 0, 0, .25, .23, .62],
+    [0, .17, .48, .2, .22, .23],
+    [0, -.03, -.64, .2, .07, .3],
+  ]);
+  const eyeGeometry = mergeSphereParts([
+    [-.18, .22, .55, .025, .03, .03],
+    [.18, .22, .55, .025, .03, .03],
+  ]);
   const cone = new THREE.ConeGeometry(.085, .35, 6).rotateX(Math.PI / 2);
   const wing = new THREE.BufferGeometry();
   const points = [[.05, 0, .28], [.45, .06, .25], [.88, .02, -.07], [1.45, -.04, -.5], [.96, 0, -.43], [.4, 0, -.35], [.05, 0, -.28]];
@@ -33,17 +50,14 @@ export function createSeagulls(scene, world, callbacks = {}) {
   }
   const models = Array.from({ length: RUNNER_GULL_COUNT }, () => {
     const bird = new THREE.Group(); root.add(bird);
-    part(bird, sphere, white, [0, 0, 0], [.25, .23, .62]);
-    part(bird, sphere, white, [0, .17, .48], [.2, .22, .23]);
+    bird.add(new THREE.Mesh(bodyGeometry, white), new THREE.Mesh(eyeGeometry, black));
     part(bird, cone, gold, [0, .14, .78], [1, 1, 1]);
-    for (const side of [-1, 1]) part(bird, sphere, black, [side * .18, .22, .55], [.025, .03, .03]);
     const wings = [-1, 1].map(side => {
       const pivot = new THREE.Group(); pivot.scale.x = side;
       part(pivot, wing, wingMaterial, [0, 0, 0], [1, 1, 1]); bird.add(pivot);
       return pivot;
     });
-    part(bird, sphere, white, [0, -.03, -.64], [.2, .07, .3]);
-    const shadow = part(root, shadowGeometry, shadowMaterial, [0, .09, 0], [1, 1, 1]);
+    const shadow = part(root, shadowGeometry, shadowMaterial, [0, .09, 0], [2, 1, .8]);
     const marker = part(root, markerGeometry, new THREE.MeshBasicMaterial({ color: '#ffe29b', transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide }), [0, .1, 0], [1, 1, 1]);
     const drop = part(root, sphere, white, [0, 0, 0], [.12, .24, .12]);
     return { bird, wings, shadow, marker, drop };
@@ -59,18 +73,21 @@ export function createSeagulls(scene, world, callbacks = {}) {
     for (const state of flight.birds) {
       const model = models[state.id];
       model.bird.visible = state.phase !== 'waiting' && state.phase !== 'away';
-      model.bird.position.set(state.x, state.hitHeight, state.z);
-      const speed = Math.hypot(state.vx, state.vz);
-      if (speed > .01) {
-        const yaw = Math.atan2(state.vx, state.vz), turn = yaw - model.bird.rotation.y;
-        model.bird.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-10 * dt));
+      if (model.bird.visible) {
+        model.bird.position.set(state.x, state.hitHeight, state.z);
+        const speed = Math.hypot(state.vx, state.vz);
+        if (speed > .01) {
+          const yaw = Math.atan2(state.vx, state.vz), turn = yaw - model.bird.rotation.y;
+          model.bird.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-10 * dt));
+        }
+        model.bird.rotation.x = THREE.MathUtils.damp(model.bird.rotation.x, -Math.atan2(state.vy, speed || 1) * .6, 10, dt);
+        const flap = state.phase === 'dive' ? -.6 : Math.sin(time * (!state.alive ? 15 : 8) + state.id * 2) * .3;
+        for (const pivot of model.wings) pivot.rotation.z = flap * pivot.scale.x;
+        model.shadow.visible = state.hitHeight < 10 && world.canStandAt(state.x, state.z, .1);
+        model.shadow.position.set(state.x, .09, state.z);
+      } else {
+        model.shadow.visible = false;
       }
-      model.bird.rotation.x = THREE.MathUtils.damp(model.bird.rotation.x, -Math.atan2(state.vy, speed || 1) * .6, 10, dt);
-      const flap = state.phase === 'dive' ? -.6 : Math.sin(time * (!state.alive ? 15 : 8) + state.id * 2) * .3;
-      for (const pivot of model.wings) pivot.rotation.z = flap * pivot.scale.x;
-      model.shadow.visible = model.bird.visible && state.hitHeight < 10 && world.canStandAt(state.x, state.z, .1);
-      model.shadow.position.set(state.x, .09, state.z);
-      model.shadow.scale.set(2, 1, .8);
       model.marker.visible = !!state.target;
       if (state.target) {
         model.marker.position.set(state.target.x, .1, state.target.z);

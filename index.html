@@ -29,13 +29,6 @@
   <body>
     <main class="game-shell">
       <canvas id="game" tabindex="0" aria-label="Piss Deal game"></canvas>
-      <svg id="mouse-reticle" class="mouse-reticle" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" focusable="false" hidden>
-        <defs><path id="reticle-track" d="M20.8 6.4a10.4 10.4 0 1 1-11.6 0" pathLength="100"/></defs>
-        <use href="#reticle-track" stroke="#10141c" stroke-width="5"/>
-        <use href="#reticle-track" stroke="#fff9e9" stroke-width="2.25"/>
-        <use href="#reticle-track" class="mouse-reticle-charge" stroke="#ffd34e" stroke-width="3"/>
-        <path d="M15 7.8c-2.7 3.7-4.3 5.5-4.3 8.2a4.3 4.3 0 0 0 8.6 0c0-2.7-1.6-4.5-4.3-8.2Z" fill="#fff9e9" stroke="#10141c" stroke-width="2.2" stroke-linejoin="round"/>
-      </svg>
       <template id="cameo-speech"><div class="cameo-speech" role="status" hidden></div></template>
       <svg class="menu-symbols" aria-hidden="true" focusable="false">
         <symbol id="holiday-sleigh" viewBox="0 0 96 49">
@@ -81,12 +74,12 @@
         </button>
         <div class="health-hud">
           <div class="boost-hud">
-            <svg id="battery-boost" viewBox="0 0 32 32" role="img" aria-label="Battery boost active" hidden>
+            <svg id="battery-boost" viewBox="-2 -2 36 36" role="img" aria-label="Battery boost active" hidden>
               <circle cx="16" cy="16" r="14" class="boost-bg"/>
               <circle cx="16" cy="16" r="13" pathLength="100" class="boost-time" transform="rotate(-90 16 16)"/>
               <path d="M17.5 8.5 10.5 17h5l-1 6.5 7-8.5h-5Z" fill="currentColor"/>
             </svg>
-            <svg id="skates-boost" viewBox="0 0 32 32" role="img" aria-label="Speed skates active" hidden>
+            <svg id="skates-boost" viewBox="-2 -2 36 36" role="img" aria-label="Speed skates active" hidden>
               <circle cx="16" cy="16" r="14" class="boost-bg"/>
               <circle cx="16" cy="16" r="13" pathLength="100" class="boost-time" transform="rotate(-90 16 16)"/>
               <path d="M11 9h4.5l1 5 5 2.2c1.2.5 1.5 1.9 1 3H10Z" fill="currentColor"/>
@@ -166,8 +159,7 @@
               <span class="start-control-label">MOVE</span>
             </div>
             <div class="start-control">
-              <kbd>Mouse</kbd>
-              <span class="start-control-label">AIM, FIRE</span>
+              <span class="start-control-label">MOVE MOUSE TO AIM · CLICK TO FIRE</span>
             </div>
           </div>
           <div class="runner-start-hint" role="group" aria-label="Runner controls">
@@ -189,6 +181,7 @@
           <h2 id="final-leaderboard-title" tabindex="-1">HIGH SCORES</h2>
           <div class="end-result"><span>YOUR SCORE</span><strong id="leaderboard-score">0</strong></div>
           <button id="share-score" class="secondary-button score-share-button" type="button">SHARE SCORE</button>
+          <a id="download-score-card" class="score-card-download" download="piss-deal-score.png" hidden>Download score card</a>
           <div id="share-score-status" class="share-status" role="status" aria-live="polite"></div>
           <div id="score-submit-status" class="score-submit-status" role="status"></div>
           <button id="retry-score" class="secondary-button" type="button" hidden>RETRY SCORE</button>
@@ -223,7 +216,7 @@
           <div class="joystick-hint" aria-hidden="true"><span class="joystick-idle-thumb"></span></div>
           <div id="joystick" class="joystick" aria-hidden="true" hidden><div id="joystick-thumb" class="joystick-thumb"></div></div>
         </div>
-        <div id="spray-zone" class="spray-zone" role="group" aria-label="Tap to spray, hold for range, drag to aim. Flick up to spray at birds"></div>
+        <div id="spray-zone" class="spray-zone" role="group" aria-label="Tap to spray or hold for more range"></div>
         <div id="spray-home" class="spray-home" aria-hidden="true"></div>
         <div id="mobile-fire" class="fire-button touch-control" aria-hidden="true">
           <svg class="spray-icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true" focusable="false">

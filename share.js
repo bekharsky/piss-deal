@@ -1,3 +1,5 @@
+import { createScoreCardFile } from './score-card-image.js';
+
 const GAME_URL = 'https://bekharsky.github.io/piss-deal/';
 
 async function copyText(value) {
@@ -25,9 +27,9 @@ async function shareOrCopy(data, fallbackText, status, copiedMessage) {
     try {
       await navigator.share(data);
       status.textContent = '';
-      return;
+      return true;
     } catch (error) {
-      if (error?.name === 'AbortError') return;
+      if (error?.name === 'AbortError') return true;
     }
   }
 
@@ -39,7 +41,31 @@ async function shareOrCopy(data, fallbackText, status, copiedMessage) {
   }
 }
 
-export function bindShareButtons({ gameButton, gameStatus, scoreButton, scoreStatus, getResult }) {
+export function bindShareButtons({
+  gameButton, gameStatus, scoreButton, scoreStatus, cardDownload, getResult,
+  createCard = createScoreCardFile,
+}) {
+  let card = null, cardUrl = '', preparation = 0;
+
+  async function prepareScore() {
+    const pending = ++preparation;
+    if (cardUrl) URL.revokeObjectURL(cardUrl);
+    cardUrl = '';
+    card = null;
+    if (cardDownload) cardDownload.hidden = true;
+    scoreStatus.textContent = '';
+    // Prepare the attachment before the share click so the native sheet
+    // can open synchronously within the browser's user activation.
+    scoreButton.disabled = true;
+    try {
+      const result = await createCard(getResult());
+      if (pending === preparation) card = result;
+    } catch { /* Link and text sharing also work without a card. */ }
+    finally {
+      if (pending === preparation) scoreButton.disabled = false;
+    }
+  }
+
   gameButton.addEventListener('click', async () => {
     gameButton.disabled = true;
     gameStatus.textContent = '';
@@ -61,13 +87,27 @@ export function bindShareButtons({ gameButton, gameStatus, scoreButton, scoreSta
       const { nickname, score } = getResult();
       const points = score.toLocaleString();
       const message = `${nickname} scored ${points} points in Piss Deal.`;
-      await shareOrCopy({
+      const data = {
         title: `${points} points in Piss Deal`,
         text: message,
         url: GAME_URL,
-      }, `${message} ${GAME_URL}`, scoreStatus, 'Score and game link copied.');
+      };
+      const attachment = card && { ...data, files: [card] };
+      const isSupported = attachment && navigator.canShare?.(attachment);
+      const shared = await shareOrCopy(
+        isSupported ? attachment : data,
+        `${message} ${GAME_URL}`,
+        scoreStatus,
+        'Score and game link copied.',
+      );
+      if (card && cardDownload && (!isSupported || !shared)) {
+        cardUrl ||= URL.createObjectURL(card);
+        cardDownload.href = cardUrl;
+        cardDownload.hidden = false;
+      }
     } finally {
       scoreButton.disabled = false;
     }
   });
+  return { prepareScore };
 }

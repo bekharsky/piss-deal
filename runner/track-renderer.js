@@ -103,9 +103,11 @@ export function createRunnerTraffic(root, name, { riderKinds = ['bike', 'scooter
         slotAppearance[i] = cameo ? cameoAppearance.get(variant) : prepareFadingMaterials(variant);
         activeVariants[i] = key;
       }
+      const tramDirection = agent.rear ? -1 : 1;
+      const tramYaw = agent.rear ? Math.PI : 0;
       if (agent.kind === 'tram' && tramRoute) {
         tramRoute(agent.progress, lanes[agent.lane], pose);
-        object.position.set(pose.x, 0, state.distance + pose.z); object.rotation.y = pose.heading;
+        object.position.set(pose.x, 0, state.distance + pose.z); object.rotation.y = pose.heading + tramYaw;
       } else {
         object.position.set(agent.x ?? lanes[agent.lane], 0, state.distance - agent.progress);
         object.rotation.y = agent.heading ?? (agent.crossing ? Math.sign(agent.vx) * Math.PI / 2 : 0);
@@ -114,11 +116,11 @@ export function createRunnerTraffic(root, name, { riderKinds = ['bike', 'scooter
       if (agent.kind === 'tram' && tramRoute) for (const part of variant.children) {
         const offset = part.userData.tramOffset;
         if (offset === undefined) continue;
-        tramRoute(agent.progress - offset, lanes[agent.lane], pose);
+        tramRoute(agent.progress - tramDirection * offset, lanes[agent.lane], pose);
         const dx = pose.x - object.position.x, dz = state.distance + pose.z - object.position.z;
         const c = Math.cos(object.rotation.y), s = Math.sin(object.rotation.y);
         part.position.set(dx * c - dz * s, 0, dx * s + dz * c);
-        part.rotation.y = pose.heading - object.rotation.y;
+        part.rotation.y = pose.heading + tramYaw - object.rotation.y;
       }
       const viewerYaw = viewPosition
         ? Math.atan2(viewPosition.x - object.position.x, viewPosition.z - object.position.z) - object.rotation.y
@@ -138,7 +140,7 @@ export function createRunnerTraffic(root, name, { riderKinds = ['bike', 'scooter
       } else if (goose) {
         animateGoose(goosePoses[i], dt, agent.z > -4.5 && agent.z < 2.5, agent.speed);
       } else {
-        animateTraffic(variant, state.elapsed + agent.id, agent.crossing ? Math.abs(agent.vx) : agent.speed + state.speed, viewerYaw);
+        animateTraffic(variant, state.elapsed + agent.id, agent.crossing ? Math.abs(agent.vx) : agent.rear ? -agent.speed : agent.speed + state.speed, viewerYaw);
       }
     }
   } };

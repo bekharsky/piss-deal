@@ -213,9 +213,10 @@ function buildDistrict(root) {
   });
   const tram = createTram(root, { z: STATION_TRAM_Z, extent: 68, initialWait: 10 });
   let previousCell = null;
+  const tramColliders = [[], [tram.collider]];
   return {
     colliders, buildings,
-    dynamicColliders: () => tram.root.visible ? [tram.collider] : [],
+    dynamicColliders: () => tramColliders[Number(tram.root.visible)],
     reset() { tram.reset(); previousCell = null; },
     update(dt, actors, navigation) {
       tram.update(dt, actors, navigation);

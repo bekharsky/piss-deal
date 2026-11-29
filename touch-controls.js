@@ -1,15 +1,12 @@
 // Each control owns its pointer so moving and spraying work with two thumbs.
-export function createTouchControls({ zone, stick, thumb, fireZone, fireButton, fireHome, getAimHeading, onFireStart, isRunner = () => false, onInput = () => {} }) {
+export function createTouchControls({ zone, stick, thumb, fireZone, fireButton, fireHome, onFireStart, onInput = () => {} }) {
   const radius = 44;
   const deadzone = 0.1;
-  const aimDeadzone = 16;
-  const input = { x: 0, z: 0, aimX: 0, aimZ: 0, firing: false, airborne: false };
+  const input = { x: 0, z: 0, firing: false };
   let enabled = false;
   let movePointer = null, firePointer = null;
   let originX = 0, originY = 0;
-  let aimBaseX = 0, aimBaseY = 0, homeX = 0, homeY = 0;
-  let aimHeading = null, flickX = null;
-  const flickSamples = [];
+  let homeX = 0, homeY = 0;
 
   function resetMove() {
     const pointer = movePointer;
@@ -21,33 +18,24 @@ export function createTouchControls({ zone, stick, thumb, fireZone, fireButton, 
     if (pointer !== null && zone.hasPointerCapture(pointer)) zone.releasePointerCapture(pointer);
   }
 
-  function drawAim(dx, dy) {
-    fireButton.style.setProperty('--aim-base-x', `${aimBaseX - homeX}px`);
-    fireButton.style.setProperty('--aim-base-y', `${aimBaseY - homeY}px`);
-    fireButton.style.setProperty('--aim-thumb-x', `${dx}px`);
-    fireButton.style.setProperty('--aim-thumb-y', `${dy}px`);
+  function drawFire(x, y) {
+    fireButton.style.setProperty('--fire-offset-x', `${x - homeX}px`);
+    fireButton.style.setProperty('--fire-offset-y', `${y - homeY}px`);
   }
 
   function resetFire(immediate = false) {
     const pointer = firePointer;
     firePointer = null;
     input.firing = false;
-    input.airborne = false;
-    input.aimX = input.aimZ = 0;
-    flickX = null;
-    flickSamples.length = 0;
-    aimBaseX = homeX; aimBaseY = homeY;
     fireButton.classList.toggle('returning', !immediate);
-    drawAim(0, 0);
+    drawFire(homeX, homeY);
     fireButton.classList.remove('pressed');
-    fireButton.classList.remove('aiming-up');
     if (pointer !== null && fireZone.hasPointerCapture(pointer)) fireZone.releasePointerCapture(pointer);
   }
 
   function reset() {
     resetMove();
     resetFire(true);
-    aimHeading = null;
   }
 
   function move(event) {
@@ -66,9 +54,6 @@ export function createTouchControls({ zone, stick, thumb, fireZone, fireButton, 
     const strength = deflection;
     input.x = length ? dx / length * strength : 0;
     input.z = length ? dy / length * strength : 0;
-    const bounds = zone.getBoundingClientRect();
-    stick.style.left = `${originX - bounds.left}px`;
-    stick.style.top = `${originY - bounds.top}px`;
     thumb.style.transform = `translate(${dx}px, ${dy}px)`;
   }
 
@@ -79,6 +64,9 @@ export function createTouchControls({ zone, stick, thumb, fireZone, fireButton, 
     // Anchor each gesture where the finger lands so its starting position is neutral.
     originX = event.clientX;
     originY = event.clientY;
+    const bounds = zone.getBoundingClientRect();
+    stick.style.left = `${originX - bounds.left}px`;
+    stick.style.top = `${originY - bounds.top}px`;
     zone.setPointerCapture(movePointer);
     stick.hidden = false;
     zone.classList.add('engaged');
@@ -95,73 +83,6 @@ export function createTouchControls({ zone, stick, thumb, fireZone, fireButton, 
     });
   }
 
-  function setAim(heading) {
-    if (isRunner()) return;
-    aimHeading = heading;
-    input.aimX = Math.sin(heading);
-    input.aimZ = Math.cos(heading);
-  }
-
-  function aim(event) {
-    const { clientX: x, clientY: y, timeStamp: time } = event;
-    while (flickSamples.length && flickSamples[0].time < time - 120) flickSamples.shift();
-    let flick = 0;
-    let fastVerticalDrag = false;
-    for (let i = flickSamples.length - 1; i >= 0; i--) {
-      const sample = flickSamples[i];
-      const dy = y - sample.y;
-      const duration = Math.max(16, time - sample.time);
-      if (Math.abs(dy) >= 8 && Math.abs(dy) >= Math.abs(x - sample.x) * 1.5 && Math.abs(dy) / duration >= .42) {
-        fastVerticalDrag = true;
-        if (Math.abs(dy) < 24) continue;
-        flick = Math.sign(dy);
-        break;
-      }
-    }
-    if (flick) flickSamples.length = 0;
-    if (flickSamples.at(-1)?.time !== time) flickSamples.push({ x, y, time });
-
-    if (flick) {
-      if (isRunner()) {
-        if (flick < 0 && !input.airborne) {
-          flickX = aimBaseX = x;
-          aimBaseY = y;
-          input.airborne = true;
-          fireButton.classList.add('aiming-up');
-          onFireStart(true, null, false);
-        }
-        return;
-      }
-      flickX = aimBaseX = x;
-      aimBaseY = y;
-      drawAim(0, 0);
-      const airborne = flick < 0;
-      if (airborne !== input.airborne) {
-        input.airborne = airborne;
-        fireButton.classList.toggle('aiming-up', airborne);
-        onFireStart(airborne, aimHeading, false);
-      }
-      return;
-    }
-    if (isRunner()) return;
-    if (flickX !== null && Math.abs(x - flickX) < aimDeadzone) {
-      aimBaseY = y;
-      drawAim(x - aimBaseX, 0);
-      return;
-    }
-    flickX = null;
-    let dx = x - aimBaseX, dy = y - aimBaseY;
-    const distance = Math.hypot(dx, dy);
-    if (distance > radius) {
-      dx *= radius / distance;
-      dy *= radius / distance;
-      aimBaseX = x - dx;
-      aimBaseY = y - dy;
-    }
-    if (distance >= aimDeadzone && !fastVerticalDrag) setAim(Math.atan2(dx, dy));
-    drawAim(dx, dy);
-  }
-
   fireZone.addEventListener('pointerdown', event => {
     if (!enabled || firePointer !== null || event.button !== 0 || event.pointerType === 'mouse') return;
     event.preventDefault();
@@ -169,25 +90,18 @@ export function createTouchControls({ zone, stick, thumb, fireZone, fireButton, 
     const homeBounds = fireHome.getBoundingClientRect();
     homeX = homeBounds.left + homeBounds.width / 2;
     homeY = homeBounds.top + homeBounds.height / 2;
-    aimBaseX = event.clientX;
-    aimBaseY = event.clientY;
-    flickSamples.push({ x: event.clientX, y: event.clientY, time: event.timeStamp });
     fireButton.classList.remove('returning');
     fireButton.classList.add('pressed');
     fireZone.setPointerCapture(firePointer);
-    if (isRunner()) {
-      aimHeading = null;
-      input.aimX = input.aimZ = 0;
-    } else setAim(getAimHeading(aimHeading));
     input.firing = true;
-    drawAim(0, 0);
+    drawFire(event.clientX, event.clientY);
     onInput();
-    onFireStart(false, aimHeading, true);
+    onFireStart();
   });
   fireZone.addEventListener('pointermove', event => {
     if (event.pointerId !== firePointer) return;
     event.preventDefault();
-    aim(event);
+    drawFire(event.clientX, event.clientY);
   });
   for (const element of [zone, fireZone]) {
     element.addEventListener('contextmenu', event => event.preventDefault());
@@ -200,7 +114,6 @@ export function createTouchControls({ zone, stick, thumb, fireZone, fireButton, 
 
   return {
     input,
-    get aimHeading() { return aimHeading; },
     reset,
     setEnabled(value) {
       enabled = value;

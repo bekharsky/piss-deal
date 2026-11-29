@@ -77,7 +77,7 @@ test('runner speed opens and closes the lens smoothly, pause freezes it and aren
     const paused = rig.camera.fov; rig.frameRunner(1, 0); assert.equal(rig.camera.fov, paused);
     assert.deepEqual(rig.camera.position.toArray(), [0, 12, 15], 'Lane geometry and hero collision stay aligned');
     rig.frame(20, 10, 0, true); assert.equal(rig.camera.fov, base);
-    rig.resize(844, 390, true); assert.equal(rig.camera.fov, 65);
+    rig.resize(844, 390, true); assert.equal(rig.camera.fov, 59);
     rig.frameRunner(1, 1); rig.resize(1280, 720, false);
     rig.frame(0, 0, 0, true); assert.equal(rig.camera.fov, 56);
   }

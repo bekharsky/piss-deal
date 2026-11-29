@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 const BASE_VIEW = { height: 12, distance: 15, pitch: Math.atan2(8, 24) };
 const RUNNER_VIEW = { ...BASE_VIEW, heroFootY: .895, mobileHeroFootY: .81 };
+const RAISED_RUNNER_VIEW = { ...RUNNER_VIEW, heroFootY: .835, mobileHeroFootY: .75 };
 const MENU_VIEW = { ...BASE_VIEW, heroAnchorY: .5 };
 const ARENA_VIEW = {
   height: 18, distance: 15, pitch: THREE.MathUtils.degToRad(35), lensScale: .86,
@@ -11,7 +12,7 @@ const ARENA_OPENING_VIEW = {
   ...ARENA_VIEW, pitch: THREE.MathUtils.degToRad(25), lensScale: 1.35,
   heroAnchorY: .68, mobileHeroAnchorY: .6,
 };
-const MOBILE_FOV = 65, MOBILE_FOOT_Y = .72;
+const MOBILE_FOV = 65, MOBILE_LANDSCAPE_FOV = 59, MOBILE_LANDSCAPE_OPENING_FOV = 61, MOBILE_FOOT_Y = .72;
 const ARENA_FOCUS_HEIGHT = 1.7, ARENA_LEAD_SECONDS = .62, ARENA_MAX_LEAD = 2.2;
 const ARENA_LEAD_RESPONSE = 3, ARENA_FOLLOW_FREQUENCY = 7.5;
 const ARENA_OPENING_SECONDS = 1.2;
@@ -30,6 +31,13 @@ export function createGameCamera() {
   const arenaView = { ...ARENA_OPENING_VIEW };
   let openingProgress = 0;
   let baseFov = 56;
+  let shortLandscape = false;
+  const viewFov = view => lensForView(
+    shortLandscape && view === arenaView
+      ? THREE.MathUtils.lerp(MOBILE_LANDSCAPE_OPENING_FOV, MOBILE_LANDSCAPE_FOV, openingProgress)
+      : baseFov,
+    view,
+  );
   let viewportWidth = 1, viewportHeight = 1, mobileFraming = false;
   let currentView = BASE_VIEW;
 
@@ -41,8 +49,9 @@ export function createGameCamera() {
       const viewY = -focusDrop * Math.cos(pitch) + distance * Math.sin(pitch);
       const depth = focusDrop * Math.sin(pitch) + distance * Math.cos(pitch);
       const screenY = .5 - viewY / (2 * depth * Math.tan(camera.fov * Math.PI / 360));
-      const anchorY = (mobileFraming ? mobileHeroAnchorY ?? mobileHeroFootY : undefined)
-        ?? heroAnchorY ?? heroFootY ?? MOBILE_FOOT_Y;
+      const raiseStreetView = shortLandscape && currentView === arenaView ? .04 : 0;
+      const anchorY = ((mobileFraming ? mobileHeroAnchorY ?? mobileHeroFootY : undefined)
+        ?? heroAnchorY ?? heroFootY ?? MOBILE_FOOT_Y) + raiseStreetView;
       camera.setViewOffset(viewportWidth, viewportHeight, 0, (screenY - anchorY) * viewportHeight, viewportWidth, viewportHeight);
     } else if (camera.view?.enabled) camera.clearViewOffset();
     else camera.updateProjectionMatrix();
@@ -75,7 +84,7 @@ export function createGameCamera() {
     if (instant) camera.updateMatrixWorld();
     // Follow achieved speed, not a key press. Braking closes the view slightly;
     // boosting opens the peripheral street without camera shake or blur.
-    const fov = lensForView(baseFov, view) + Math.max(-1, Math.min(1, pace)) * (pace < 0 ? 8 : 12);
+    const fov = viewFov(view) + Math.max(-1, Math.min(1, pace)) * (pace < 0 ? 8 : 12);
     const nextFov = instant || lensProfileChanged || blending ? fov : THREE.MathUtils.damp(camera.fov, fov, 6, dt);
     const lensChanged = Math.abs(nextFov - camera.fov) > .001;
     if (lensChanged) camera.fov = nextFov;
@@ -113,14 +122,17 @@ export function createGameCamera() {
       camera.aspect = width / height;
       viewportWidth = width; viewportHeight = height;
       mobileFraming = coarsePointer || width <= 680;
-      const offset = camera.fov - lensForView(baseFov, currentView);
-      baseFov = mobileFraming ? MOBILE_FOV : 56;
-      camera.fov = lensForView(baseFov, currentView) + offset;
+      const offset = camera.fov - viewFov(currentView);
+      shortLandscape = coarsePointer && width > height && height <= 560;
+      baseFov = shortLandscape ? MOBILE_LANDSCAPE_FOV : mobileFraming ? MOBILE_FOV : 56;
+      camera.fov = viewFov(currentView) + offset;
       updateProjection();
     },
     frame,
     frameArena,
     frameMenu(x, z) { frame(x, z, 0, true, 0, MENU_VIEW); },
-    frameRunner(pace, dt, instant = false) { frame(0, 0, dt, instant, pace, RUNNER_VIEW); },
+    frameRunner(pace, dt, instant = false, raisedHero = false) {
+      frame(0, 0, dt, instant, pace, raisedHero ? RAISED_RUNNER_VIEW : RUNNER_VIEW);
+    },
   };
 }

@@ -9,7 +9,7 @@ registerHooks({ resolve(specifier, context, next) {
 } });
 globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {} }) }) };
 const THREE = await import('three');
-const { aleksanterinkatuMap, ALEKSI_LENGTH, ALEKSI_CROSSINGS, aleksiRoadSpans } = await import('../maps/aleksanterinkatu.js');
+const { aleksanterinkatuMap, ALEKSI_LENGTH, ALEKSI_CROSSINGS, ALEKSI_LANES, aleksiRoadSpans } = await import('../maps/aleksanterinkatu.js');
 const { ALEKSI_LANDMARKS, WATERFRONT_OPENING, QUAY_OPENING, remainingFacadeSpans } = await import('../maps/aleksi-landmarks.js');
 const { baanaMap } = await import('../maps/baana.js');
 const { senateSquareMap } = await import('../maps/senate-square.js');
@@ -19,7 +19,8 @@ const { createGameCamera } = await import('../world/game-camera.js');
 const { createCampaign, createWaveDirector } = await import('../waves.js');
 const { createMedkits } = await import('../medkits.js');
 const { CAMEO_KINDS, isCameo } = await import('../runner/cameo-roster.js');
-const { createRunnerRun, RUNNER_FOG_LIMIT, RUNNER_OBSTACLE_LEAD, TRAFFIC_CAPACITY, TRAM_LANES, trafficProfile } = await import('../runner/course.js');
+const { createRunnerRun, roadworkBlocksMedkit, RUNNER_FOG_LIMIT, RUNNER_OBSTACLE_LEAD, TRAFFIC_CAPACITY, TRAM_LANES, trafficProfile } = await import('../runner/course.js');
+const { placeRunnerMedkits } = await import('../runner/session.js');
 const seeded = seed => () => ((seed = seed * 16807 % 2147483647) - 1) / 2147483646;
 
 test('Aleksanterinkatu replaces Esplanadi between Central Station and Senate Square, retaining old preview links', () => {
@@ -38,12 +39,12 @@ test('Aleksanterinkatu replaces Esplanadi between Central Station and Senate Squ
   assert.equal(entered.at(-1).mapId, 'senate-square');
 });
 
-test('the tram course has exactly two bounded lanes while Baana retains three', () => {
+test('Aleksanterinkatu adds a center lane between its two tram tracks', () => {
   const run = createRunnerRun(aleksanterinkatuMap.runner);
-  assert.deepEqual(run.lanes, TRAM_LANES);
-  assert.equal(run.state.x, -2.2);
+  assert.deepEqual(run.lanes, [-2.2, 0, 2.2]);
+  assert.equal(run.state.x, 0);
   for (let i = 0; i < 10; i++) run.dodge(1);
-  run.update(.4); assert.equal(run.state.x, 2.2); assert.equal(run.state.lane, 1);
+  run.update(.4); assert.equal(run.state.x, 2.2); assert.equal(run.state.lane, 2);
   for (let i = 0; i < 10; i++) run.dodge(-1);
   run.update(.4); assert.equal(run.state.x, -2.2); assert.equal(run.state.lane, 0);
   assert.deepEqual(createRunnerRun(baanaMap.runner).lanes, [-3, 0, 3]);
@@ -51,43 +52,57 @@ test('the tram course has exactly two bounded lanes while Baana retains three', 
   assert.throws(() => createRunnerRun({ lanes: [2, -2] }), /lanes/);
 });
 
-test('a tram can join the opening block while leaving a lane free', () => {
-  const run = createRunnerRun({ ...aleksanterinkatuMap.runner, random: () => .2 });
+test('the opening tram pair leaves the center lane free', () => {
+  const run = createRunnerRun({ ...aleksanterinkatuMap.runner, random: () => .5 });
   run.update(1.8);
   const trams = run.state.traffic.filter(agent => agent.kind === 'tram');
-  assert.ok(trams.length > 0);
-  for (const tram of trams) assert.notEqual(tram.lane, tram.safeLane);
+  assert.equal(trams.length, 2);
+  assert.deepEqual(trams.map(tram => tram.x), TRAM_LANES);
+  for (const tram of trams) {
+    assert.notEqual(tram.lane, tram.safeLane);
+    assert.ok(TRAM_LANES.includes(tram.x));
+  }
 });
 
 // Use only the information a player can see: longitudinal traffic and the
 // marked lanes of each warned side-street approach. No invulnerability or kills.
 function steer(run) {
   const state = run.state;
-  const next = state.traffic.filter(a => !a.crossing && !isCameo(a.kind) && a.progress - state.distance > -trafficProfile(a.kind).depth - .6).sort((a, b) => a.progress - b.progress)[0];
+  const rear = state.traffic.find(a => a.rear && !a.passed);
+  if (rear) { run.dodge(rear.safeLane - state.lane); return; }
+  const next = state.traffic.filter(a => !a.rear && !a.crossing && !isCameo(a.kind) && a.progress - state.distance > -trafficProfile(a.kind).depth - .6).sort((a, b) => a.progress - b.progress)[0];
   const crossing = state.crossings.find(c => (c.phase === 'warning' || c.phase === 'crossing') && c.progress + 10 > state.distance);
   const closeTraffic = next && next.progress - state.distance < (state.speed + next.speed) * .75 + trafficProfile(next.kind).depth;
   if (crossing && !closeTraffic) {
     const pass = crossing.passes.find(pass => pass.progress + 2 > state.distance);
     if (pass) {
-      run.dodge((1 - pass.targetLane) - state.lane); return;
+      const opposite = (pass.bias > 0) === (crossing.side < 0) ? run.lanes.length - 1 : 0;
+      run.dodge(opposite - state.lane); return;
     }
   }
   if (next) run.dodge(next.safeLane - state.lane);
 }
 
-test('two-lane tram and cross-scooter traffic leaves a complete safe route across frame rates', () => {
+test('tram and cross-scooter traffic leaves a complete safe route across frame rates', () => {
   const courseKinds = new Set();
+  let centerCrossing = false;
   for (const fps of [15, 30, 60, 120]) for (const seed of [1, 42, 819, 17, 113]) {
     const run = createRunnerRun({ ...aleksanterinkatuMap.runner, random: seeded(seed) });
+    for (const crossing of run.state.crossings) for (const pass of crossing.passes) {
+      assert.ok(pass.speed >= 17 * 1.28);
+      if (pass.targetLane === 1) centerCrossing = true;
+    }
     const sideWarnings = new Set(); let hits = 0, warnings = 0, crosses = 0;
-    const seen = new Set();
+    const seen = new Set(), rearTrams = new Set();
     while (!run.state.finished) {
       steer(run);
       const result = run.update(1 / fps); hits += result.hits;
       assert.equal(result.crash, null, `${fps} FPS, seed ${seed}`);
       if (result.warning) { warnings++; sideWarnings.add(result.warning.includes('LEFT') ? 'left' : 'right'); }
       for (const agent of run.state.traffic) {
+        if (agent.kind === 'cone' || agent.kind === 'barrier') assert.equal(agent.x, 0);
         if (!isCameo(agent.kind)) courseKinds.add(agent.kind);
+        if (agent.rear) rearTrams.add(agent.id);
         if (agent.crossing && !seen.has(agent.id)) { seen.add(agent.id); crosses++; }
       }
       assert.ok(run.state.traffic.length <= TRAFFIC_CAPACITY);
@@ -96,9 +111,99 @@ test('two-lane tram and cross-scooter traffic leaves a complete safe route acros
     assert.equal(run.state.distance, ALEKSI_LENGTH);
     assert.equal(warnings, ALEKSI_CROSSINGS.length);
     assert.equal(crosses, ALEKSI_CROSSINGS.length * 2);
+    assert.equal(rearTrams.size, 1);
     assert.deepEqual([...sideWarnings].sort(), ['left', 'right']);
   }
+  assert.ok(centerCrossing);
   assert.deepEqual([...courseKinds].sort(), ['barrier', 'bike', 'cone', 'goose', 'scooter', 'tram']);
+});
+
+test('the rear tram gives two seconds of warning and leaves the center lane clear through the overtake', () => {
+  for (const throttle of [-1, 1]) {
+    const run = createRunnerRun({ ...aleksanterinkatuMap.runner, random: seeded(42) });
+    const { state } = run;
+    run.setThrottle(throttle);
+    let overtake, passedAhead = false;
+    while (!state.finished) {
+      const rear = state.traffic.find(agent => agent.rear && !agent.passed);
+      if (rear) {
+        if (!overtake) {
+          const warningTime = (state.distance - rear.progress - trafficProfile('tram').depth) / (-rear.speed - state.speed);
+          assert.ok(warningTime >= 2);
+          assert.ok(TRAM_LANES.includes(rear.x));
+          overtake = rear;
+        }
+        run.dodge(1 - state.lane);
+      } else steer(run);
+      const result = run.update(1 / 60);
+      assert.equal(result.crash, null);
+      assert.equal(result.hits, 0);
+      if (overtake?.passed && overtake.progress > state.distance) passedAhead = true;
+    }
+    assert.ok(passedAhead);
+    run.reset();
+    assert.ok(!state.traffic.some(agent => agent.rear));
+  }
+});
+
+test('rear tram glow follows the occupied rail and fades out when its tram clears or crashes', () => {
+  const map = aleksanterinkatuMap.create();
+  try {
+    const glow = map.root.getObjectByName('Rear tram track glow');
+    const rear = { id: 1, kind: 'tram', color: 'tram', rear: true, lane: 2, x: 2.2, progress: 271, z: 29, speed: -20 };
+    const state = { elapsed: 1, distance: 300, traffic: [rear], crossings: [] };
+    map.updateRunner(state);
+    assert.equal(glow.visible, true);
+    assert.equal(glow.position.x, rear.x);
+    assert.ok(glow.position.z > 0);
+    const startingIntensity = glow.material.uniforms.intensity.value;
+    Object.assign(rear, { lane: 0, x: -2.2, z: 10, progress: 290 });
+    map.updateRunner(state);
+    assert.equal(glow.position.x, rear.x);
+    assert.ok(glow.position.z > 0);
+    assert.ok(glow.material.uniforms.intensity.value > startingIntensity);
+    rear.hit = true;
+    map.updateRunner(state);
+    assert.equal(glow.visible, false);
+    rear.hit = false;
+    rear.passed = true;
+    map.updateRunner(state);
+    assert.equal(glow.visible, false);
+    map.reset();
+    assert.equal(glow.visible, false);
+  } finally {
+    map.dispose();
+  }
+});
+
+test('staying in the rear tram track causes a collision before the tram passes', () => {
+  const run = createRunnerRun({ ...aleksanterinkatuMap.runner, random: seeded(42) });
+  const { state } = run;
+  while (!state.finished) {
+    const rear = state.traffic.find(agent => agent.rear);
+    if (rear) run.dodge(rear.lane - state.lane);
+    else steer(run);
+    const result = run.update(1 / 60);
+    if (result.crash) {
+      assert.ok(rear?.hit);
+      assert.equal(result.crash.kind, 'tram');
+      assert.ok(state.elapsed - rear.spawnTime >= 2);
+      return;
+    }
+  }
+  assert.fail('The tram should catch a runner who remains on its track');
+});
+
+test('the Aleksi camera raises the hero on desktop and mobile', () => {
+  for (const [width, height, coarse] of [[1440, 900, false], [844, 390, true]]) {
+    const rig = createGameCamera();
+    rig.resize(width, height, coarse);
+    rig.frameRunner(0, 0, true);
+    const baanaFoot = new THREE.Vector3().project(rig.camera).y;
+    rig.frameRunner(0, 0, true, aleksanterinkatuMap.runner.raisedHero);
+    const aleksiFoot = new THREE.Vector3().project(rig.camera).y;
+    assert.ok(Math.abs((aleksiFoot - baanaFoot) / 2 - .06) < .001);
+  }
 });
 
 test('both campaign runners create ordinary traffic and roadworks beyond the visible fog', () => {
@@ -116,7 +221,7 @@ test('both campaign runners create ordinary traffic and roadworks beyond the vis
         for (const agent of run.state.traffic) {
           if (seen.has(agent.id)) continue;
           seen.add(agent.id);
-          if (agent.crossing || isCameo(agent.kind)) continue;
+          if (agent.crossing || agent.rear || isCameo(agent.kind)) continue;
           const halfLength = trafficProfile(agent.kind).halfLength;
           assert.ok(agent.progress - run.state.distance >= RUNNER_OBSTACLE_LEAD - 1, `${definition.id}: ${agent.kind} spawns early`);
           nearestPoint.set(agent.x, agent.hitHeight + 1.6, agent.z + halfLength).applyMatrix4(cameraRig.camera.matrixWorldInverse);
@@ -133,13 +238,18 @@ test('both campaign runners create ordinary traffic and roadworks beyond the vis
 
 test('both runners leave a safe path at full brake, boost and changing pace between crossings', () => {
   for (const definition of [baanaMap, aleksanterinkatuMap]) for (const fps of [15, 60]) for (const seed of [1, 42, 17, 113]) for (const mode of [-1, 1, 'vary']) {
-    const run = createRunnerRun({ ...definition.runner, random: seeded(seed) });
+    const medkitSites = [];
+    const run = createRunnerRun({ ...definition.runner, random: seeded(seed), medkitSites });
+    medkitSites.push(...placeRunnerMedkits(run, definition.runner, seeded(seed + 17)));
     let hits = 0;
     while (!run.state.finished) {
       const committedCrossing = run.state.crossings.some(c => c.phase === 'warning' || c.phase === 'crossing');
       if (mode !== 'vary' || !committedCrossing) run.setThrottle(mode === 'vary' ? Math.sin(run.state.elapsed * 1.7) : mode);
       steer(run);
       const result = run.update(1 / fps); hits += result.hits;
+      for (const agent of run.state.traffic) if (agent.speed === 0) {
+        assert.ok(!medkitSites.some(kit => roadworkBlocksMedkit(kit, agent.x, agent.progress, trafficProfile(agent.kind).depth)));
+      }
       assert.equal(result.crash, null, `${definition.id}, ${fps} FPS, seed ${seed}, throttle ${mode}`);
     }
     assert.equal(hits, 0, `${definition.id}, ${fps} FPS, seed ${seed}, throttle ${mode}`);
@@ -227,13 +337,13 @@ test('crossing lane markers match both randomized gates, advance priority and re
     map.updateRunner(state);
     for (const [i, marker] of markers.entries()) {
       assert.ok(marker.visible);
-      assert.equal(marker.position.x, TRAM_LANES[crossing.passes[i].targetLane]);
+      assert.equal(marker.position.x, ALEKSI_LANES[crossing.passes[i].targetLane]);
       assert.equal(marker.position.z, crossing.progress - crossing.passes[i].progress);
       assert.equal(marker.scale.x, -crossing.side);
     }
     assert.ok(markers[0].children[0].material.opacity > markers[1].children[0].material.opacity);
     const first = crossing.passes[0];
-    state.elapsed = first.launchAt + Math.abs(crossing.side * 14 - TRAM_LANES[first.targetLane]) / first.speed + .3;
+    state.elapsed = first.launchAt + Math.abs(crossing.side * 14 - ALEKSI_LANES[first.targetLane]) / first.speed + .3;
     map.updateRunner(state);
     assert.equal(markers[0].visible, false);
     assert.ok(markers[1].visible);
@@ -247,7 +357,7 @@ test('crossing lane markers match both randomized gates, advance priority and re
 test('the complete tram body blocks liquid and map switches release every owned resource once', () => {
   const scene = new THREE.Scene(), world = createMapManager(scene, [baanaMap, aleksanterinkatuMap, senateSquareMap], .736);
   world.activate('baana'); assert.equal(world.runner.lanes, undefined);
-  world.activate('aleksanterinkatu'); assert.deepEqual(world.runner.lanes, TRAM_LANES);
+  world.activate('aleksanterinkatu'); assert.deepEqual(world.runner.lanes, ALEKSI_LANES);
   const root = scene.children[0], resources = new Set(), disposals = new Map();
   root.traverse(node => {
     if (node.geometry) resources.add(node.geometry);
@@ -362,7 +472,22 @@ test('both Aleksi sidewalks have evenly spaced cone trees from the start to the 
   } finally { map.dispose(); }
 });
 
-test('Aleksi has one medkit after the second crossing, with moving scenery and one capped heal per run', () => {
+test('both running stages space three randomized medkits along the course and clear of junctions', () => {
+  for (const { runner } of [baanaMap, aleksanterinkatuMap]) {
+    const run = createRunnerRun(runner);
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const kits = placeRunnerMedkits(run, runner, seeded(attempt + 143));
+      assert.equal(kits.length, 3);
+      assert.ok(kits[0].z - kits[1].z > 50 && kits[1].z - kits[2].z > 50);
+      for (const kit of kits) {
+        assert.ok(run.lanes.includes(kit.x));
+        assert.ok((runner.crossingPoints ?? []).every(crossing => Math.abs(kit.z + crossing) >= 27));
+      }
+    }
+  }
+});
+
+test('a configured runner medkit scrolls with the route and grants one capped heal', () => {
   const scene = new THREE.Scene(), world = createMapManager(scene, [aleksanterinkatuMap, baanaMap, senateSquareMap], .736);
   world.activate('aleksanterinkatu');
   assert.deepEqual(world.pickupPoints('medkit', .86), [{ x: TRAM_LANES[0], z: -300 }]);

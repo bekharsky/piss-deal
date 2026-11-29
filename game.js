@@ -1,5 +1,5 @@
 import { balanceSpeech } from './speech-layout.js';
-import { arenaBalance, OPENING_GOOSE_RADIUS, placeArenaPatrols, placeOpeningGeese, spreadArenaPoints } from './arena-layout.js';
+import { arenaBalance, OPENING_GOOSE_RADIUS, placeArenaBonuses, placeArenaPatrols, placeOpeningGeese, spreadArenaPoints } from './arena-layout.js';
 import { bindShareButtons } from './share.js';
 import * as THREE from 'three';
 import { createHero, animateHero, animateSkating, HERO_HEIGHT, HERO_BASE_HEIGHT } from './hero.js';
@@ -36,7 +36,7 @@ import { RUNNER_FOG_LIMIT } from './runner/course.js';
 import { createRunnerFinishReward } from './runner/finish-reward.js';
 import { CAMEO_KINDS, isCameo } from './runner/cameo-roster.js';
 import { createSeagulls } from './seagulls.js';
-import { aimingUp, createSprayAim } from './spray-aim.js';
+import { createSprayAim } from './spray-aim.js';
 import { createLeaderboard } from './leaderboard.js';
 import { createVictoryFlight } from './victory-flight.js';
 import { calculateDistrictScore, districtPaceSeconds } from './campaign-score.js';
@@ -148,16 +148,11 @@ const aimRay = new THREE.Raycaster();
 const aimScreen = new THREE.Vector2();
 const aimPoint = new THREE.Vector3();
 const aimOffset = new THREE.Vector3();
-const reticlePoint = new THREE.Vector3();
-const reticleOrigin = new THREE.Vector3();
-const reticlePosition = { x: 0, y: 0 };
-const mouseReticle = document.querySelector('#mouse-reticle');
-const reticleInset = mouseReticle.width.baseVal.value + 4;
-let reticleCharge = 0;
 const aimGround = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const aimTargetBounds = new THREE.Sphere();
 const aimTargetHit = new THREE.Vector3();
-const mouseAim = createMouseAim({ canvas, onAim: updateMouseAim, projectAim: projectMouseAim });
+const aimVisibility = { allowOutsideOrigin: true };
+const mouseAim = createMouseAim({ canvas, onAim: updateMouseAim });
 const touchControls = createTouchControls({
   zone: document.querySelector('#joystick-zone'),
   stick: document.querySelector('#joystick'),
@@ -165,9 +160,7 @@ const touchControls = createTouchControls({
   fireZone: sprayZone,
   fireButton: sprayButton,
   fireHome: document.querySelector('#spray-home'),
-  getAimHeading: previous => usingTouchControls ? previous ?? player.heading : player.heading,
-  isRunner: () => world.mode === 'runner',
-  onFireStart: (airborne, heading, fresh) => beginSpray(false, airborne, heading, fresh),
+  onFireStart: () => beginSpray(),
   onInput() {
     canvas.focus({ preventScroll: true });
     if (!usingTouchControls) { usingTouchControls = true; syncMouseAim(); }
@@ -178,7 +171,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true 
 renderer.debug.checkShaderErrors = import.meta.env.DEV;
 // High-density touch screens need fewer shaded pixels and a smaller shadow
 // atlas; desktop keeps the full detail tier.
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, coarsePointer ? 1.5 : 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, coarsePointer ? 1.25 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -260,8 +253,6 @@ const player = {
   skateBlend: 0,
   tapTimer: 0,
   mouseTap: false,
-  upwardTap: false,
-  touchTapHeading: null,
   runTime: 0,
   runBlend: 0,
   runAngle: 0,
@@ -301,7 +292,7 @@ function hitEnemy(enemy, direction, impact) {
   if (enemy.hp <= 0) removeEnemy(enemy, true);
 }
 // The glossy, translucent jet can draw directly over the city in one pass.
-const streamOptions = { scale: HERO_HEIGHT / 2.25, refraction: false, getHitTime: () => gameTime };
+const streamOptions = { scale: HERO_HEIGHT / 2.25, refraction: false, showLandingMarker: false, getHitTime: () => gameTime };
 const stream = createSpraySystem(scene, world, hitEnemy, streamOptions);
 
 const enemies = [];
@@ -321,10 +312,16 @@ const arenaCombat = createArenaCombat({
 const effects = createBurstEffects(scene);
 const dusterExplosion = createDusterExplosion(scene);
 const biteEffects = createBiteEffects(scene);
-const medkits = createMedkits(scene, world, 3);
+const medkits = createMedkits(scene, world, 4);
 const arenaBoosts = createArenaBoosts(scene, world);
-const sprayAim = createSprayAim();
+const sprayTargetPoint = new THREE.Vector3();
+const sprayAim = createSprayAim((hero, bird) => world.lineClear3D(
+  sprayOrigin.set(hero.x, HERO_HEIGHT * .52, hero.z),
+  sprayTargetPoint.set(bird.x, bird.hitHeight, bird.z),
+  .08,
+));
 const sprayTargets = [];
+const arenaActors = [];
 const seagulls = createSeagulls(scene, world, {
   onCall: gameAudio.gull,
   onRepel(bird) { burst(bird.x, bird.hitHeight, bird.z, '#f4f1df', 8); blip(620, .05); },
@@ -361,15 +358,15 @@ let geeseDefeated = 0;
 let healthLost = 0;
 let levelProgress = 0;
 let levelIndex = 0;
-bindShareButtons({
+const scoreSharing = bindShareButtons({
   gameButton: document.querySelector('#share-game'),
   gameStatus: document.querySelector('#share-game-status'),
   scoreButton: shareScoreButton,
   scoreStatus: document.querySelector('#share-score-status'),
+  cardDownload: document.querySelector('#download-score-card'),
   getResult: () => ({
     nickname: document.querySelector('#player-name').value.trim() || 'Bad Bad Boy',
     score,
-    wave: levelIndex + 1,
   }),
 });
 let foundParts = 0;
@@ -406,7 +403,7 @@ const runnerSession = createRunnerSession({
     if (player.hp === 0) { endGame(); return false; }
     return true;
   },
-  onSpray(dt, firing, traffic) { updateSprayFeedback(updateSpray(dt, firing, traffic)); },
+  onSpray(dt, firing, traffic) { updateSpray(dt, firing, traffic); },
   onCollect: collectMedkit,
   onProgress(fraction) {
     setLevelProgress(fraction);
@@ -415,6 +412,7 @@ const runnerSession = createRunnerSession({
     runnerReward.update(distance, elapsed, reducedMotion.matches);
   },
   onFinish() {
+    gameAudio.partFound();
     runnerArrival = FINISH_HOLD;
     resetInput();
     stream.clear();
@@ -565,6 +563,7 @@ if (debugMaps) {
       button.addEventListener('click', () => {
         if (!renderingReady || introLoading) return;
         if (pauseDialog.open) pauseDialog.close();
+        requestMobileFullscreen();
         entry.play();
       });
       picker.append(button);
@@ -691,16 +690,14 @@ function reinforceGeese() {
 
 function resetArenaBonuses(cache, reserved) {
   arenaBonusNumber = 0;
-  nextArenaBonus = 32;
+  nextArenaBonus = 25;
   arenaBonusSites.length = 0;
   arenaBonusSites.push(cache);
-  const kinds = ['medkit', 'medkit', 'medkit', 'battery', 'battery', 'skates'];
   world.routeTo(player.x, player.z);
-  const sites = spreadArenaPoints(world, kinds.length, [player, cache, ...reserved],
-    point => Math.hypot(point.x - player.x, point.z - player.z) > 5, player.radius + .12);
+  const bonuses = placeArenaBonuses(world, player, cache, reserved, arenaStrength);
   medkits.reset(player, []);
   arenaBoosts.clear();
-  for (const [index, point] of sites.entries()) addArenaBonus(kinds[index], point);
+  for (const { kind, point } of bonuses) addArenaBonus(kind, point);
 }
 
 function addArenaBonus(kind, point) {
@@ -718,10 +715,10 @@ function replenishArenaBonuses() {
       && enemies.every(enemy => !enemy.alive || Math.hypot(enemy.x - candidate.x, enemy.z - candidate.z) >= 3);
   }, player.radius + .12);
   if (point) addArenaBonus(LATE_ARENA_BONUSES[arenaBonusNumber++], point);
-  nextArenaBonus = searchTime + (point ? 28 : 6);
+  nextArenaBonus = searchTime + (point ? 23 : 6);
 }
 
-function collectSleighPart() {
+function collectSleighPart({ playGong = true } = {}) {
   if (!playing || gameInterlude() || foundParts !== levelIndex) return;
   const award = currentDistrictScore(true);
   bankedScore += award.total;
@@ -729,7 +726,7 @@ function collectSleighPart() {
   updateSleighProgress();
   updateScore();
   setLevelProgress(1);
-  gameAudio.partFound();
+  if (playGong) gameAudio.partFound();
   sleighAssembly.start(levelIndex, reducedMotion.matches, award, gameAudio.fanfare);
   gameShell.classList.add('sleigh-assembling');
   resetInput();
@@ -789,7 +786,7 @@ function enterDistrict({ index }) {
     const leaderOffset = Math.floor(Math.random() * leaderSites.length);
     const aggressiveSites = new Set([...leaderSites.slice(leaderOffset), ...leaderSites.slice(0, leaderOffset)].slice(0, leaders));
     for (const patrol of patrols) makeEnemy(patrol, { berserk: aggressiveSites.has(patrol) });
-    resetArenaBonuses(cache, reserved);
+    resetArenaBonuses(cache, [...reserved, ...opening, ...posts]);
     for (const { goose, bonus } of ambushes) {
       makeEnemy(goose);
       addArenaBonus(bonus.kind, bonus);
@@ -854,8 +851,6 @@ function updateMovement(dt, firing) {
     speedMultiplier: player.skateTimer > 0 ? SKATE_SPEED_MULTIPLIER : 1,
     cursorHeading: heading,
     shotHeading: !runner && mouseFiring ? heading : null,
-    touchHeading: runner ? null : (usingTouchControls ? touchControls.aimHeading : null)
-      ?? (player.tapTimer > 0 ? player.touchTapHeading : null),
     steerWithMouse: !runner && mouseAim.following,
   });
 }
@@ -872,64 +867,33 @@ function updateMouseAim({ x, y }) {
   const ground = ray.intersectPlane(aimGround, aimPoint);
   const groundDistance = ground ? ray.origin.distanceToSquared(ground) : Infinity;
   let closest = groundDistance < camera.far ** 2 ? groundDistance : Infinity;
-  // A goose under the crosshair is above the ground plane. Use its hitbox
-  // so the cursor over its body aims at the goose instead of the pavement.
-  for (const enemy of enemies) {
-    if (!enemy.alive) continue;
-    aimTargetBounds.center.set(enemy.x, enemy.hitHeight, enemy.z);
-    aimTargetBounds.radius = enemy.size;
-    if (!ray.intersectSphere(aimTargetBounds, aimTargetHit)) continue;
-    const distance = ray.origin.distanceToSquared(aimTargetHit);
-    if (distance >= closest || !world.lineClear3D(ray.origin, aimTargetHit, .04)) continue;
-    closest = distance;
-    aimPoint.copy(aimTargetHit);
-  }
-  for (const target of world.targets) {
-    if (!target.alive) continue;
+  // An actor under the pointer can be above the ground intersection.
+  function considerTarget(target) {
+    if (!target.alive) return;
     aimTargetBounds.center.set(target.x, target.hitHeight, target.z);
     aimTargetBounds.radius = target.size;
-    if (!ray.intersectSphere(aimTargetBounds, aimTargetHit)) continue;
+    if (!ray.intersectSphere(aimTargetBounds, aimTargetHit)) return;
     const distance = ray.origin.distanceToSquared(aimTargetHit);
-    const targetOptions = target.collider ? { ignoreColliders: [target.collider] } : undefined;
-    if (distance >= closest || !world.lineClear3D(ray.origin, aimTargetHit, .04, targetOptions)) continue;
+    if (distance >= closest) return;
+    const targetOptions = target.collider
+      ? { ...aimVisibility, ignoreColliders: [target.collider] }
+      : aimVisibility;
+    if (!world.lineClear3D(ray.origin, aimTargetHit, .04, targetOptions)) return;
     closest = distance;
     aimPoint.copy(aimTargetHit);
   }
+  for (const enemy of enemies) considerTarget(enemy);
+  for (const bird of seagulls.birds) considerTarget(bird);
+  for (const target of world.targets) considerTarget(target);
   if (closest === Infinity) ray.at(camera.far * .85, aimPoint);
   const dx = aimPoint.x - player.x, dz = aimPoint.z - player.z;
   if (dx * dx + dz * dz > .01) aimOffset.set(dx, aimPoint.y, dz);
   else aimOffset.set(player.dx * .1, 0, player.dz * .1);
 }
 
-function projectMouseAim() {
-  camera.updateMatrixWorld();
-  reticleOrigin.set(player.x, 0, player.z).project(camera);
-  reticlePoint.set(player.x + aimOffset.x, aimOffset.y, player.z + aimOffset.z).project(camera);
-  if (reticlePoint.z < -1 || reticlePoint.z > 1) return null;
-  const dx = reticlePoint.x - reticleOrigin.x, dy = reticlePoint.y - reticleOrigin.y;
-  const xLimit = 1 - reticleInset / viewWidth, yLimit = 1 - reticleInset / viewHeight;
-  // Keep the whole reticle in view along the projected aim line.
-  const edge = Math.min(1,
-    dx > 0 ? (xLimit - reticleOrigin.x) / dx : dx < 0 ? (-xLimit - reticleOrigin.x) / dx : 1,
-    dy > 0 ? (yLimit - reticleOrigin.y) / dy : dy < 0 ? (-yLimit - reticleOrigin.y) / dy : 1);
-  reticlePosition.x = .5 + (reticleOrigin.x + dx * edge) * .5;
-  reticlePosition.y = .5 - (reticleOrigin.y + dy * edge) * .5;
-  return reticlePosition;
-}
-
-function drawMouseReticle() {
-  const point = mouseAim.aiming && (mouseAim.following || isMouseFiring()) ? projectMouseAim() : null;
-  mouseReticle.toggleAttribute('hidden', !point);
-  gameShell.classList.toggle('mouse-reticle-active', !!point);
-  if (!point) return;
-  mouseReticle.style.left = `${point.x * 100}%`;
-  mouseReticle.style.top = `${point.y * 100}%`;
-}
-
 function syncMouseAim() {
   const enabled = mouseSupported && !usingTouchControls && playing && !pauseDialog.open && !isRunner() && !gameInterlude();
   mouseAim.setEnabled(enabled);
-  drawMouseReticle();
 }
 
 function update(dt) {
@@ -951,7 +915,7 @@ function update(dt) {
     runnerArrival = Math.max(0, runnerArrival - dt);
     const { distance, elapsed } = runnerSession.state;
     runnerReward.update(distance, elapsed + FINISH_HOLD - runnerArrival, reducedMotion.matches);
-    if (runnerArrival === 0) collectSleighPart();
+    if (runnerArrival === 0) collectSleighPart({ playGong: false });
     return;
   }
   gameTime += dt;
@@ -976,7 +940,11 @@ function update(dt) {
   searchTime += dt;
   reinforceGeese();
   replenishArenaBonuses();
-  world.update(dt, [player, ...enemies.filter(enemy => !enemy.arrival), ...arenaCameos.actors]);
+  arenaActors.length = 0;
+  arenaActors.push(player);
+  for (const enemy of enemies) if (!enemy.arrival) arenaActors.push(enemy);
+  for (const actor of arenaCameos.actors) arenaActors.push(actor);
+  world.update(dt, arenaActors);
 
   const firing = keys.has('Space') || keys.has('Fire') || touchControls.input.firing || player.tapTimer > 0;
   const oldX = player.x, oldZ = player.z;
@@ -1002,11 +970,10 @@ function update(dt) {
   // Each parcel starts at the hands, then follows its own ballistic trajectory.
   seagulls.update(dt, player);
   if (!playing) return;
-  const spray = updateSpray(dt, firing, enemies, player.powerTimer > 0);
+  updateSpray(dt, firing, enemies, player.powerTimer > 0);
   player.tapTimer = Math.max(0, player.tapTimer - dt);
   player.powerTimer = Math.max(0, player.powerTimer - dt);
   player.skateTimer = Math.max(0, player.skateTimer - dt);
-  updateSprayFeedback(spray);
 
   if (!arenaCombat.update(dt, gameTime, player.x - oldX, player.z - oldZ)) return;
 
@@ -1020,11 +987,6 @@ function update(dt) {
   cameraRig.frameArena(player.x, player.z, dt, { dx: player.x - oldX, dz: player.z - oldZ });
 }
 
-function sprayAimingUp() {
-  const upwardTap = player.tapTimer > 0 && player.upwardTap && (player.touchTapHeading === null || !touchControls.input.firing);
-  return aimingUp(keys, touchControls.input, upwardTap);
-}
-
 function updateSpray(dt, firing, groundTargets, powered = false) {
   gameAudio.setSpraying(firing && (!isRunner() || !runnerSession.state.hitStop));
   sprayTargets.length = 0;
@@ -1034,29 +996,11 @@ function updateSpray(dt, firing, groundTargets, powered = false) {
   if (!isRunner()) for (const actor of arenaCameos.actors) {
     if (actor.age >= .24) sprayTargets.push(actor);
   }
-  const direction = sprayAim(player, seagulls.birds, sprayAimingUp());
-  const spray = stream.update(dt, firing, player.rig.emitter, direction, sprayTargets, powered);
-  // The tap buffer only covers a press that starts and ends between ticks.
-  if (touchControls.input.firing && player.touchTapHeading !== null) player.tapTimer = 0;
-  return spray;
-}
-
-function updateSprayFeedback(spray) {
-  updateReticleCharge(mouseAim.enabled ? spray.charge : 0);
-  const range = spray.range.toFixed(1);
-  const mode = isRunner()
-    ? spray.airborne ? 'Spraying upward' : `Tap to spray, hold for range. Range ${range} metres. Flick up to spray at birds`
-    : spray.airborne ? 'Spraying upward; flick down to lower' : `Tap to spray, hold for range, drag to aim. Range ${range} metres. Flick up to spray at birds`;
-  const label = `${mode}${spray.blocked ? ', blocked' : ''}`;
-  sprayButton.dataset.blocked = String(spray.blocked);
-  if (sprayZone.getAttribute('aria-label') !== label) sprayZone.setAttribute('aria-label', label);
-}
-
-function updateReticleCharge(charge) {
-  const percent = Math.round(charge * 100);
-  if (percent === reticleCharge) return;
-  reticleCharge = percent;
-  mouseReticle.style.setProperty('--reticle-charge', String(percent));
+  const upward = firing && keys.has('KeyE');
+  const direction = sprayAim(player, seagulls.birds, upward, firing);
+  sprayButton.classList.toggle('auto-aim', direction.target !== null);
+  stream.update(dt, firing, player.rig.emitter, direction, sprayTargets, powered);
+  if (touchControls.input.firing) player.tapTimer = 0;
 }
 
 function updateHealth() {
@@ -1079,6 +1023,25 @@ function updateSleighProgress() {
   Array.from(sleighSegments.children).forEach((segment, index) => {
     segment.classList.toggle('collected', index < foundParts);
   });
+}
+
+const sleighCold = new THREE.Color('#78c5f2');
+const sleighHot = new THREE.Color('#ff746c');
+const sleighTint = new THREE.Color();
+let sleighHeat = null;
+function updateSleighHint() {
+  const runner = isRunner();
+  const distance = !playing || gameInterlude() ? Infinity : runner
+    ? Math.max(0, world.runner.length - runnerSession.state.distance)
+    : sleighCache.distanceTo(player);
+  const far = runner ? 100 : 30;
+  const heat = Number.isFinite(distance)
+    ? Math.round(20 * THREE.MathUtils.clamp((far - distance) / (far - 2), 0, 1)) * 5
+    : null;
+  if (sleighHeat === heat) return;
+  sleighHeat = heat;
+  if (heat === null) sleighProgress.style.removeProperty('--sleigh-tint');
+  else sleighProgress.style.setProperty('--sleigh-tint', sleighTint.copy(sleighCold).lerp(sleighHot, heat / 100).getStyle());
 }
 
 function currentDistrictScore(completed = false) {
@@ -1166,7 +1129,7 @@ function placePlayerAtSpawn(menuPreview = false) {
   player.body.position.set(0, 0, 0);
   player.body.rotation.set(0, 0, 0);
   if (menuPreview) cameraRig.frameMenu(player.x, player.z);
-  else if (isRunner()) cameraRig.frameRunner(0, 0, true);
+  else if (isRunner()) cameraRig.frameRunner(0, 0, true, world.runner.raisedHero);
   else cameraRig.frameArena(player.x, player.z, 0, { instant: true });
   animateHero(player.rig, 0, 0);
 }
@@ -1179,8 +1142,17 @@ function frameMenuPreview() {
   camera.lookAt(wide ? -20 : -2, portrait ? -6 : 7, -27);
 }
 
+function requestMobileFullscreen() {
+  if (!coarsePointer || document.fullscreenElement || document.webkitFullscreenElement) return;
+  const request = gameShell.requestFullscreen ?? gameShell.webkitRequestFullscreen;
+  if (!request) return;
+  try { request.call(gameShell)?.catch(() => {}); }
+  catch { /* Some mobile browsers restrict fullscreen to video. */ }
+}
+
 function playFromMenu() {
   if (!player.model || !renderingReady || intro || introLoading || !missionScreen.hidden) return;
+  requestMobileFullscreen();
   if (introSeen || debugMaps || query.has('map')) {
     startGame();
     return;
@@ -1300,6 +1272,7 @@ function clearArena() {
   effects.clear();
   dusterExplosion.clear();
   enemies.length = 0;
+  arenaActors.length = 0;
 }
 
 function stopVictoryCelebration() {
@@ -1365,6 +1338,7 @@ function showFinalLeaderboard(title = 'HIGH SCORES') {
   leaderboardScore.textContent = score.toLocaleString();
   leaderboardScreen.classList.remove('hidden');
   leaderboardScreen.classList.toggle('victory-result', victoryFlight.visible);
+  if (!shareScoreButton.disabled) scoreSharing.prepareScore();
   leaderboard.refresh();
   heading.focus({ preventScroll: true });
 }
@@ -1439,17 +1413,15 @@ function animate(now) {
     transitionRenderer.render(scene, camera, mapTransition.progress, reducedMotion.matches);
   } else renderer.render(scene, camera);
   updateBoostHud();
+  updateSleighHint();
   updateCameoSpeech();
-  drawMouseReticle();
 }
 
-function beginSpray(mouse = false, upward = false, touchHeading = null, fresh = true) {
+function beginSpray(mouse = false) {
   if (gameInterlude()) return;
   player.tapTimer = 0.075;
   player.mouseTap = mouse;
-  player.upwardTap = upward;
-  player.touchTapHeading = touchHeading;
-  if (fresh) stream.resetPressure();
+  stream.resetPressure();
 }
 
 function resetInput() {
@@ -1459,11 +1431,9 @@ function resetInput() {
   mouseAim.resetSteering();
   keys.clear();
   touchControls.reset();
-  updateReticleCharge(0);
+  sprayButton.classList.remove('auto-aim');
   player.tapTimer = 0;
   player.mouseTap = false;
-  player.upwardTap = false;
-  player.touchTapHeading = null;
   player.moveSpeed = 0;
   player.turnSpeed = 0;
   player.targetHeading = player.heading;
@@ -1551,12 +1521,9 @@ const mouseInput = bindGameInput({
   movementHandle: document.querySelector('.joystick-hint'),
   sprayZone,
   canInteract: () => playing && !pauseDialog.open && !gameInterlude(),
-  setFiring(firing, airborne) {
+  setFiring(firing) {
     if (firing) keys.add('Fire');
     else keys.delete('Fire');
-    if (airborne) keys.add('FireUp');
-    else keys.delete('FireUp');
-    if (firing && !airborne) player.upwardTap = false;
   },
   beginSpray,
   pointMouseAim: mouseAim.point,

@@ -22,7 +22,7 @@ export function createGameAudio() {
   let context, master, music, noise;
   let enabled = false;
   let musicSource, musicFade, musicTrack, musicOffset = 0, musicStart = 0;
-  let rotor, duckUntil = 0;
+  let rotor, duckUntil = 0, pendingFanfareUntil = 0;
   let nextStep = 0, lastFoot = -1, nextHiss = 0, nextHonk = 0, nextGull = 0, nextVoice = 0;
   let jetGain, spraying = false;
   const clips = {};
@@ -91,6 +91,7 @@ export function createGameAudio() {
 
   function setEnabled(value) {
     enabled = value;
+    if (!value) pendingFanfareUntil = 0;
     if (context) {
       master.gain.setTargetAtTime(value ? .8 : 0, context.currentTime, .018);
       if (!value) {
@@ -150,6 +151,9 @@ export function createGameAudio() {
     const active = !!(playing && ready());
     setMusic(ready() && cinematic ? 'introMusic' : active ? 'music' : null);
     if (!cinematic) stopDrone();
+    if (pendingFanfareUntil) {
+      if (performance.now() > pendingFanfareUntil || playFanfare()) pendingFanfareUntil = 0;
+    }
     if (!active) {
       lastFoot = -1;
       setSpraying(false);
@@ -211,8 +215,15 @@ export function createGameAudio() {
     if (ready() && playClip('gong', .86)) duckMusic(.6);
   }
 
+  function playFanfare() {
+    if (!ready() || !playClip('fanfare', 1.08)) return false;
+    duckMusic(1.7);
+    return true;
+  }
+
   function fanfare() {
-    if (ready() && playClip('fanfare', .94)) duckMusic(1.7);
+    // Directly opening the outro can beat AudioContext resume or clip decoding.
+    pendingFanfareUntil = enabled && !playFanfare() ? performance.now() + 700 : 0;
   }
 
   function whoosh() {

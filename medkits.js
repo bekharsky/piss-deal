@@ -42,7 +42,7 @@ export function createMedkits(scene, world, extraCapacity = 0) {
   cases.castShadow = crosses.castShadow = true;
   const dummy = new THREE.Object3D();
   const kits = [];
-  let time = 0, offsetZ = 0, scale = 1, lastX = 0, lastZ = 0;
+  let time = 0, offsetZ = 0, scale = 1.35, lastX = 0, lastZ = 0;
 
   function render() {
     let count = 0;
@@ -54,7 +54,7 @@ export function createMedkits(scene, world, extraCapacity = 0) {
       dummy.updateMatrix();
       cases.setMatrixAt(count, dummy.matrix);
       crosses.setMatrixAt(count, dummy.matrix);
-      dummy.position.y = scale > 1 ? .085 : .018;
+      dummy.position.y = scale * .04;
       dummy.rotation.set(-Math.PI / 2, 0, 0);
       dummy.scale.setScalar(scale * (1 + Math.sin(time * 3 + kit.phase) * .08));
       dummy.updateMatrix();
@@ -70,7 +70,7 @@ export function createMedkits(scene, world, extraCapacity = 0) {
 
   function reset(player, points = world.pickupPoints('medkit', player.radius + .12)) {
     kits.length = 0;
-    time = 0; offsetZ = 0; scale = world.mode === 'runner' ? 1.7 : 1;
+    time = 0; offsetZ = 0; scale = world.mode === 'runner' ? 2 : 1.35;
     lastX = player.x; lastZ = player.z;
     for (const point of points) add(point);
     render();
@@ -86,7 +86,7 @@ export function createMedkits(scene, world, extraCapacity = 0) {
       // between rendered frames. Arenas retain their usual proximity check.
       const dx = x - lastX, dz = z - lastZ, lengthSq = dx * dx + dz * dz;
       const t = runnerState && lengthSq > 0 ? Math.max(0, Math.min(1, ((kit.x - lastX) * dx + (kit.z - lastZ) * dz) / lengthSq)) : 1;
-      if (Math.hypot(lastX + dx * t - kit.x, lastZ + dz * t - kit.z) > player.radius + .45 * scale) continue;
+      if (Math.hypot(lastX + dx * t - kit.x, lastZ + dz * t - kit.z) > player.radius + (runnerState ? .77 : .55)) continue;
       if (!world.lineClear(player.x, player.z, kit.x, kit.z + offsetZ, .12)) continue;
       kit.active = false;
       onPickup(Math.min(2, player.maxHp - player.hp));

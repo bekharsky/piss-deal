@@ -39,7 +39,6 @@ export function createSleighAssembly(parts, overlay) {
   const award = overlay.querySelector('#assembly-award');
   const awardTotal = overlay.querySelector('#award-total');
   const awardBreakdown = overlay.querySelector('#award-breakdown');
-  let onFitted;
   let index = -1, elapsed = 0, smallMotion = false, attached = false;
 
   function updatePose() {
@@ -59,7 +58,6 @@ export function createSleighAssembly(parts, overlay) {
       if (complete) label.textContent = 'Sleigh complete';
       total.textContent = `${index + 1} / ${parts.length}`;
       overlay.classList.add('part-fitted');
-      onFitted?.();
     }
     const burst = (elapsed - landing) / .8;
     sparks.visible = !smallMotion && burst >= 0 && burst < 1;
@@ -79,7 +77,6 @@ export function createSleighAssembly(parts, overlay) {
 
   function clear() {
     index = -1;
-    onFitted = null;
     overlay.hidden = true;
   }
 
@@ -111,8 +108,8 @@ export function createSleighAssembly(parts, overlay) {
       }
       overlay.classList.remove('part-fitted');
       overlay.hidden = false;
-      onFitted = onFanfare;
       updatePose();
+      onFanfare?.();
     },
     update(dt) {
       elapsed += dt;

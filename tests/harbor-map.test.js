@@ -116,6 +116,66 @@ test('the Duster changes slots while keeping tracks, crossings and pedestrian ro
   city.dispose();
 });
 
+test('disposing Harbor keeps the shared Duster geometry and textures for the next visit', () => {
+  const { city } = setup();
+  const geometry = new THREE.BoxGeometry();
+  const texture = new THREE.Texture();
+  const factoryPaint = new THREE.MeshStandardMaterial({ map: texture });
+  factoryPaint.name = 'Material#4';
+  const source = new THREE.Group().add(new THREE.Mesh(geometry, factoryPaint));
+  const car = city.targets.find(target => target.kind === 'dacia-duster');
+  car.attachModel(source);
+  const paint = car.paintMaterials[0].material;
+  assert.notEqual(paint, factoryPaint);
+  assert.equal(paint.map, texture);
+  const disposed = [];
+  for (const [asset, id] of [[paint, 'paint'], [geometry, 'geometry'], [texture, 'texture'], [factoryPaint, 'template paint']]) {
+    asset.addEventListener('dispose', () => disposed.push(id));
+  }
+  city.dispose();
+  assert.deepEqual(disposed, ['paint']);
+  assert.equal(car.modelRoot, null);
+  car.attachModel(source);
+  assert.equal(car.modelRoot, null);
+});
+
+test('Duster paint blinks faster near the explosion and clears the warning on restart', () => {
+  const { city } = setup();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  body.material.name = 'Material#4';
+  const car = city.targets.find(target => target.kind === 'dacia-duster');
+  car.attachModel(new THREE.Group().add(body));
+  const paint = car.paintMaterials[0].material;
+  const lit = () => paint.emissiveIntensity > 0 && paint.emissive.getHexString() === 'f5d48c';
+
+  car.hit = .18;
+  car.update(0);
+  assert.equal(lit(), true);
+  car.update(.2);
+  assert.equal(lit(), false);
+
+  function countFlashes(hp) {
+    car.reset();
+    car.hp = hp;
+    let flashes = 0, wasLit = false;
+    for (let frame = 0; frame < 180; frame++) {
+      car.hit = .18;
+      car.update(1 / 60);
+      if (lit() && !wasLit) flashes++;
+      wasLit = lit();
+    }
+    return flashes;
+  }
+  const warningFlashes = countFlashes(14);
+  const criticalFlashes = countFlashes(1);
+  assert.ok(warningFlashes >= 3);
+  assert.ok(criticalFlashes >= warningFlashes * 2);
+  car.reset();
+  assert.equal(lit(), false);
+  assert.equal(car.hp, car.maxHp);
+  city.dispose();
+});
+
 test('West Harbor players can draw a pack of enemies onto the tracks for one tram pass', () => {
   const { city } = setup();
   const player = { x: 0, z: -6.3, radius: .6, hp: 5, invulnerable: 60, root: new THREE.Group() };

@@ -55,24 +55,17 @@ test('changing WASD direction rounds the corner without moving the aim', () => {
   assert.equal(player.heading, .4);
 });
 
-test('the right touch stick aims independently while the left stick moves', () => {
-  const { player, input, step } = setup({ touch: { x: 0, z: -1, aimX: 1, aimZ: 0 }, firing: true });
-  step(32);
+test('the left stick turns the hero toward movement while firing and retains that facing on release', () => {
+  const { player, input, step } = setup({ touch: { x: 0, z: -1 }, firing: true });
+  step(45);
   assert.ok(player.z < -.7 && player.x === 0);
-  assert.ok(player.dx > .999 && Math.abs(player.dz) < .001);
-  input.touch = { x: 0, z: -1 };
-  input.touchHeading = Math.PI / 2;
-  input.firing = false;
-  const before = player.z;
-  step(24);
-  assert.ok(player.z < before - .9 && player.x === 0);
-  assert.ok(Math.abs(player.heading - Math.PI / 2) < .001);
-  input.touchHeading = -Math.PI / 2;
-  step();
-  assert.ok(player.heading > 1.3 && player.heading < 1.5, 'The hero starts to turn without snapping after the finger lifts');
-  step(36);
-  assert.ok(Math.abs(player.heading + Math.PI / 2) < .002, 'A final aim change is retained after the finger lifts');
-  assert.equal(player.x, 0);
+  assert.ok(player.dz < -.999);
+  input.touch = { x: 1, z: 0 };
+  step(40);
+  assert.ok(player.x > .7 && player.dx > .999);
+  input.touch = { x: 0, z: 0 };
+  step(20);
+  assert.equal(player.heading, Math.PI / 2);
 });
 
 test('direct facing takes the short path across the angle boundary', () => {
@@ -100,11 +93,11 @@ test('keyboard turn acceleration is frame-rate independent and stops when releas
   assert.ok(Math.max(...headings) - Math.min(...headings) < 1e-10);
 });
 
-test('touch aim eases into small corrections at the same rate while firing at any FPS', () => {
+test('the left stick eases into small corrections at the same rate while firing at any FPS', () => {
   for (const fps of [30, 60, 120]) {
     const angle = .05;
     const { player, input, step } = setup({
-      touch: { x: 0, z: -1, aimX: Math.sin(angle) * .25, aimZ: Math.cos(angle) * .25 }, firing: true,
+      touch: { x: Math.sin(angle) * .25, z: Math.cos(angle) * .25 }, firing: true,
     });
     input.dt = 1 / fps;
     step();
@@ -116,11 +109,10 @@ test('touch aim eases into small corrections at the same rate while firing at an
   }
 });
 
-test('a sudden half turn from the right stick stays smooth and takes the short path across the angle boundary', () => {
+test('a sudden half turn from the left stick stays smooth and takes the short path across the angle boundary', () => {
   for (const fps of [30, 60, 120]) {
     const heading = 2.8, target = -.35;
-    const { player, input, step } = setup({ heading, touch: { x: 0, z: 0 }, firing: true });
-    input.touchHeading = target;
+    const { player, input, step } = setup({ heading, touch: { x: Math.sin(target), z: Math.cos(target) }, firing: true });
     input.dt = 1 / fps;
     for (let frame = 0; frame < fps / 2; frame++) {
       const before = player.heading;
@@ -222,7 +214,7 @@ test('tank controls turn in place and back up without changing the facing direct
 test('the virtual joystick stays directional while the arrows are held', () => {
   const { player, step } = setup({ codes: ['ArrowLeft', 'ArrowDown'], touch: { x: .5, z: -.5 } });
   step(30);
-  assert.equal(player.heading, 0);
+  assert.ok(Math.abs(player.heading - 3 * Math.PI / 4) < .005);
   assert.ok(player.moveSpeed > 0);
   assert.ok(player.x > 0 && player.z < 0);
 });
@@ -243,7 +235,7 @@ test('full stick deflections trace the same path as WASD through corners and rev
         desktop.step();
         assert.equal(touch.player.x, desktop.player.x);
         assert.equal(touch.player.z, desktop.player.z);
-        assert.equal(touch.player.heading, heading);
+        assert.equal(desktop.player.heading, heading);
       }
     }
   }
@@ -351,12 +343,12 @@ test('S always moves down-screen while the crosshair and shot direction change',
   }
 });
 
-test('the movement stick keeps the last facing when switching away from mouse aim', () => {
+test('the movement stick controls facing after switching away from mouse aim', () => {
   const { player, input, step } = setup({ touch: { x: 0, z: -1 } });
   input.cursorHeading = input.shotHeading = .37;
   input.steerWithMouse = true;
-  step(30);
-  assert.equal(player.heading, 0);
+  step(45);
+  assert.ok(player.dz < -.999);
 });
 
 test('WASD takes the same screen directions for every facing', () => {

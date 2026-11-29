@@ -88,19 +88,17 @@ test('keyboard steering stops following until the mouse actually moves again', (
   assert.equal(aim.following, true, 'Keep steering forward on the last heading after exiting');
 });
 
-test('a stationary click keeps the previous aim and mouse motion starts from the projected reticle', () => {
+test('a stationary click keeps the previous aim and mouse motion follows the pointer', () => {
   const samples = [];
-  let projected = { x: .5, y: .25 };
-  const { aim, move } = setup({ onAim: point => samples.push({ ...point }), projectAim: () => projected });
+  const { aim, move } = setup({ onAim: point => samples.push({ ...point }) });
   move(440, 170);
   aim.setEnabled(true);
   assert.deepEqual(samples, [{ x: .5, y: .25 }]);
 
-  projected = { x: .44, y: .38 };
   aim.point({ type: 'pointerdown', pointerType: 'mouse', clientX: 440, clientY: 170 });
   move(440, 170);
   assert.equal(samples.length, 1);
 
   move(460, 158);
-  assert.deepEqual(samples.at(-1), { x: .465, y: .36 });
+  assert.deepEqual(samples.at(-1), { x: .525, y: .23 });
 });

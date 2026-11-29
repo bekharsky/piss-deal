@@ -20,17 +20,16 @@ function setup({ aiming = false } = {}) {
   const movementZone = {};
   const sprayZone = {};
   const movementHandle = { getBoundingClientRect: () => ({ left: 24, right: 112, top: 680, bottom: 768 }) };
-  let interactive = true, firing = false, airborne = false, bursts = 0, shotAim, mouseShot, upwardTap;
+  let interactive = true, firing = false, bursts = 0, shotAim, mouseShot;
   const mouseAim = createMouseAim({ canvas });
   mouseAim.setEnabled(aiming);
   const input = bindGameInput({
     canvas, movementZone, movementHandle, sprayZone,
     canInteract: () => interactive,
-    setFiring: (value, up) => { firing = value; airborne = up; },
-    beginSpray: (mouse, up) => {
+    setFiring: value => { firing = value; },
+    beginSpray: mouse => {
       bursts++;
       mouseShot = mouse;
-      upwardTap = up;
       shotAim = mouseAim.aiming ? { ...mouseAim.position } : null;
     },
     pointMouseAim: mouseAim.point,
@@ -39,7 +38,7 @@ function setup({ aiming = false } = {}) {
     canvas, movementZone, sprayZone,
     reset: input.reset,
     setInteractive(value) { interactive = value; },
-    firing: () => firing, airborne: () => airborne, upwardTap: () => upwardTap,
+    firing: () => firing,
     bursts: () => bursts, shotAim: () => shotAim, mouseShot: () => mouseShot,
   };
 }
@@ -53,7 +52,6 @@ test('the first mouse press updates the heading before emitting a spray', () => 
   assert.equal(game.bursts(), 1);
   assert.deepEqual(game.shotAim(), { x: 1 / 3, y: .375 });
   assert.equal(game.mouseShot(), true);
-  assert.equal(game.upwardTap(), false);
   assert.equal(document.activeElement, game.canvas);
   pointer(window, 'pointerup');
   assert.equal(game.firing(), false);
@@ -104,49 +102,31 @@ test('returning focus or pressing a screen control restores keyboard focus only 
   assert.equal(document.activeElement, game.canvas);
 });
 
-test('right clicks spray upward and all release paths clear held mouse input', () => {
+test('all release paths clear held left mouse input', () => {
   const game = setup();
   for (const name of ['pointerup', 'pointercancel', 'pointerout', 'blur', 'lostpointercapture']) {
-    pointer(window, 'pointerdown', game.canvas, { button: 2, buttons: 2 });
+    pointer(window, 'pointerdown', game.canvas);
     assert.equal(game.firing(), true);
-    assert.equal(game.airborne(), true);
-    assert.equal(game.upwardTap(), true);
     if (name === 'blur') window.dispatchEvent(new Event('blur'));
     else if (name === 'lostpointercapture') pointer(game.canvas, name);
     else pointer(window, name);
     assert.equal(game.firing(), false);
-    assert.equal(game.airborne(), false);
   }
 });
 
-test('right click fires over the movement zone and suppresses context menus only during gameplay', () => {
+test('the right mouse button neither fires nor resets a held left-button shot', () => {
   const game = setup({ aiming: true });
-  pointer(window, 'pointerdown', game.movementZone, { button: 1, buttons: 4 });
+  pointer(window, 'pointerdown', game.canvas, { button: 2, buttons: 2 });
+  assert.equal(game.firing(), false);
   assert.equal(game.bursts(), 0);
-  pointer(window, 'pointerdown', game.movementZone, { button: 2, buttons: 2 });
-  assert.equal(game.airborne(), true);
-  assert.equal(game.bursts(), 1);
-  assert.equal(pointer(window, 'contextmenu', game.movementZone).defaultPrevented, true);
-  game.setInteractive(false);
-  assert.equal(pointer(window, 'contextmenu', game.canvas).defaultPrevented, false);
-});
 
-test('right takes precedence while both buttons are held and releasing either keeps the other active', () => {
-  const game = setup({ aiming: true });
   pointer(window, 'pointerdown', game.canvas);
   pointer(window, 'pointermove', game.canvas, { buttons: 3 });
+  pointer(window, 'pointermove', game.canvas, { buttons: 1 });
   assert.equal(game.firing(), true);
-  assert.equal(game.airborne(), true);
-  assert.equal(game.bursts(), 2);
+  assert.equal(game.bursts(), 1);
+
   pointer(window, 'pointermove', game.canvas, { buttons: 2 });
-  assert.equal(game.firing(), true);
-  assert.equal(game.airborne(), true);
-  pointer(window, 'pointermove', game.canvas, { buttons: 3 });
-  pointer(window, 'pointermove', game.canvas, { buttons: 1 });
-  assert.equal(game.firing(), true);
-  assert.equal(game.airborne(), false);
-  game.reset();
-  pointer(window, 'pointermove', game.canvas, { buttons: 1 });
   assert.equal(game.firing(), false);
-  assert.equal(game.bursts(), 2);
+  assert.equal(pointer(window, 'contextmenu', game.canvas).defaultPrevented, true);
 });

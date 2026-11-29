@@ -1,9 +1,7 @@
 const LEFT_BUTTON = 1;
-const RIGHT_BUTTON = 2;
-const FIRE_BUTTONS = LEFT_BUTTON | RIGHT_BUTTON;
 
 export function bindGameInput({ canvas, movementZone, movementHandle, sprayZone, canInteract, setFiring, beginSpray, pointMouseAim }) {
-  let buttons = 0;
+  let firing = false;
 
   function focusGame() {
     if (canInteract()) canvas.focus({ preventScroll: true });
@@ -17,45 +15,32 @@ export function bindGameInput({ canvas, movementZone, movementHandle, sprayZone,
   }
 
   function reset() {
-    if (!buttons) return;
-    buttons = 0;
-    setFiring(false, false);
-  }
-
-  function updateButtons(event) {
-    const next = event.buttons & FIRE_BUTTONS;
-    if (next === buttons) return;
-    const airborne = !!(next & RIGHT_BUTTON);
-    const startsSpray = next && (!buttons || (airborne && !(buttons & RIGHT_BUTTON)));
-    buttons = next;
-    setFiring(!!next, airborne);
-    if (startsSpray) {
-      pointMouseAim(event);
-      beginSpray(true, airborne);
-    }
+    if (!firing) return;
+    firing = false;
+    setFiring(false);
   }
 
   window.addEventListener('pointerdown', event => {
     focusGame();
-    if (event.pointerType !== 'mouse' || (event.button !== 0 && event.button !== 2) || !canInteract() || !onPlayfield(event)) return;
+    if (firing || event.pointerType !== 'mouse' || event.button !== 0 || !canInteract() || !onPlayfield(event)) return;
     event.preventDefault();
     // The transparent joystick zone covers part of the playfield.
     if (event.target === movementZone) event.stopPropagation();
-    updateButtons(event);
+    firing = true;
+    pointMouseAim(event);
+    setFiring(true);
+    beginSpray(true);
   }, true);
   window.addEventListener('focus', focusGame);
   window.addEventListener('pointermove', event => {
-    // Chorded mouse buttons report additional presses and releases as pointermove.
-    if (!buttons || event.pointerType !== 'mouse') return;
-    if (canInteract()) updateButtons(event);
-    else reset();
+    if (firing && event.pointerType === 'mouse' && (!(event.buttons & LEFT_BUTTON) || !canInteract())) reset();
   });
   window.addEventListener('contextmenu', event => {
     if (canInteract() && onPlayfield(event)) event.preventDefault();
   });
   for (const name of ['pointerup', 'pointercancel']) {
     window.addEventListener(name, event => {
-      if (event.pointerType === 'mouse') reset();
+      if (event.pointerType === 'mouse' && (name === 'pointercancel' || !(event.buttons & LEFT_BUTTON))) reset();
     });
   }
   canvas.addEventListener('lostpointercapture', event => {

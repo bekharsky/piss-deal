@@ -48,6 +48,7 @@ export function createMap(definition, build) {
       dispose() {
         if (disposed) return;
         disposed = true;
+        for (const target of map.targets) target.dispose?.();
         disposeObject(root);
       },
     };

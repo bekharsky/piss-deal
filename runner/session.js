@@ -1,18 +1,30 @@
 import * as THREE from 'three';
 import { animateHero } from '../hero.js';
 import { smoothTouchHeading } from '../movement.js';
-import { createRunnerRun } from './course.js';
+import { createRunnerRun, roadworkBlocksMedkit, trafficProfile } from './course.js';
 import { createLaneSteering, runnerThrottle } from './runner-input.js';
 
-function runnerMedkit(run, definition, from, to) {
+const MEDKIT_SECTIONS = [[.13, .31], [.42, .58], [.68, .87]];
+
+function runnerMedkit(run, definition, from, to, placed = [], random = Math.random) {
   if (from >= to) return null;
   for (let attempt = 0; attempt < 24; attempt++) {
-    const progress = from + Math.random() * (to - from);
+    const progress = from + random() * (to - from);
+    if (placed.some(kit => Math.abs(progress + kit.z) < 38)) continue;
     if (definition.crossingPoints?.some(crossing => Math.abs(progress - crossing) < 27)) continue;
-    const x = run.lanes[Math.floor(Math.random() * run.lanes.length)];
-    return { x, z: -progress };
+    const x = run.lanes[Math.floor(random() * run.lanes.length)];
+    const kit = { x, z: -progress };
+    if (run.state.traffic.some(agent => agent.alive && agent.speed === 0 &&
+      roadworkBlocksMedkit(kit, agent.x, agent.progress, trafficProfile(agent.kind).depth))) continue;
+    return kit;
   }
   return null;
+}
+
+export function placeRunnerMedkits(run, definition, random = Math.random) {
+  return MEDKIT_SECTIONS
+    .map(([from, to]) => runnerMedkit(run, definition, run.length * from, run.length * to, [], random))
+    .filter(Boolean);
 }
 
 // Owns the runner's simulation and presentation. The game shell supplies only
@@ -23,15 +35,16 @@ export function createRunnerSession({
   onProgress, onFinish,
 }) {
   let run = createRunnerRun(), lastPresented = 0, lastHitStop = 0;
-  let course = null, lateMedkit = false;
+  let course = null, lateMedkit = false, placedMedkits = [];
   const steering = createLaneSteering(direction => run.dodge(direction));
 
   function start(definition) {
-    run = createRunnerRun(definition);
+    placedMedkits = [];
+    run = createRunnerRun({ ...definition, medkitSites: placedMedkits });
     course = definition;
     lateMedkit = false;
-    const kit = runnerMedkit(run, course, run.length * .35, run.length * .52);
-    medkits.reset(player, kit ? [kit] : []);
+    placedMedkits.push(...placeRunnerMedkits(run, course));
+    medkits.reset(player, placedMedkits);
     player.invulnerable = 0;
     steering.reset();
     lastPresented = -1;
@@ -52,10 +65,7 @@ export function createRunnerSession({
     run.setThrottle(runnerThrottle(keys, touchControls.input.z));
     const result = run.update(dt), state = run.state;
     player.x = state.x; player.z = 0;
-    const { aimX, aimZ } = touchControls.input;
-    const tapHeading = player.tapTimer > 0 ? player.touchTapHeading : null;
-    const targetHeading = aimX || aimZ ? Math.atan2(aimX, aimZ) : touchControls.aimHeading ?? tapHeading ?? Math.PI;
-    player.heading = smoothTouchHeading(player.heading, targetHeading, dt);
+    player.heading = smoothTouchHeading(player.heading, Math.PI, dt);
     player.dx = Math.sin(player.heading); player.dz = Math.cos(player.heading);
     player.root.position.set(player.x, 0, 0); player.root.rotation.y = player.heading;
     const stopped = result.crash || state.hitStop > 0;
@@ -78,14 +88,17 @@ export function createRunnerSession({
     player.tapTimer = Math.max(0, player.tapTimer - dt);
     if (!lateMedkit && state.elapsed >= 35) {
       lateMedkit = true;
-      const kit = runnerMedkit(run, course, Math.max(run.length * .63, state.distance + 55), run.length * .86);
-      if (kit) medkits.add(kit);
+      const kit = runnerMedkit(run, course, Math.max(run.length * .58, state.distance + 45), run.length * .91, placedMedkits);
+      if (kit) {
+        placedMedkits.push(kit);
+        medkits.add(kit);
+      }
     }
     medkits.update(dt, player, onCollect, state);
     player.invulnerable = state.invulnerable;
     player.model.material.opacity = state.invulnerable > 0 && Math.floor(state.elapsed * 18) % 2 === 0 ? .4 : 1;
     player.model.material.transparent = state.invulnerable > 0;
-    cameraRig.frameRunner(run.pace, dt);
+    cameraRig.frameRunner(run.pace, dt, false, course.raisedHero);
     if (state.finished) onFinish();
   }
 

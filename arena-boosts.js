@@ -44,7 +44,8 @@ export function createArenaBoosts(scene, world) {
   }
   function add(kind, point) {
     const object = models[kind].clone();
-    object.position.set(point.x, .3, point.z);
+    object.position.set(point.x, .42, point.z);
+    object.scale.setScalar(1.65);
     root.add(object);
     pickups.push({ ...point, kind, object });
   }
@@ -59,7 +60,7 @@ export function createArenaBoosts(scene, world) {
     for (let i = pickups.length - 1; i >= 0; i--) {
       const { x, z, kind, object } = pickups[i];
       object.rotation.y += dt * 2;
-      if (Math.hypot(player.x - x, player.z - z) > player.radius + .4) continue;
+      if (Math.hypot(player.x - x, player.z - z) > player.radius + .52) continue;
       if (!world.lineClear(player.x, player.z, x, z, .12)) continue;
       object.removeFromParent();
       pickups.splice(i, 1);

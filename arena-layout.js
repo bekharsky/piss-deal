@@ -45,6 +45,21 @@ export function spreadArenaPoints(world, count, avoid, accept = () => true, clea
 }
 
 
+export function placeArenaBonuses(world, player, cache, reserved, strength) {
+  const kinds = ['battery', 'medkit', 'skates', 'medkit', 'battery', 'medkit', 'skates', 'battery', 'medkit'];
+  if (strength >= 2) kinds.push('skates');
+  if (strength >= 3) kinds.push('medkit');
+  const avoid = [player, cache, ...reserved];
+  const clearance = player.radius + .16;
+  const nearby = spreadArenaPoints(world, 1, avoid, candidate => {
+    const distance = gap(candidate, player);
+    return distance >= 6 && distance <= 14 && world.lineClear(player.x, player.z, candidate.x, candidate.z, .22);
+  }, clearance);
+  const scattered = spreadArenaPoints(world, kinds.length - nearby.length, [...avoid, ...nearby],
+    point => gap(point, player) > 5, clearance);
+  return [...nearby, ...scattered].map((point, index) => ({ kind: kinds[index], point }));
+}
+
 export const OPENING_GOOSE_RADIUS = 9;
 
 // The opening flock is composed in screen space. A point within walking

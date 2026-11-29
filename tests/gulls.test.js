@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { registerHooks } from 'node:module';
 import { createGullFlight, GULL_COUNT, RUNNER_GULL_COUNT } from '../gull-flight.js';
-import { aimingUp, createSprayAim } from '../spray-aim.js';
+import { createSprayAim } from '../spray-aim.js';
 
 registerHooks({ resolve(specifier, context, nextResolve) {
   if (specifier === 'three') specifier = new URL('../vendor/three-0.180.0/build/three.module.min.js', import.meta.url).href;
@@ -139,17 +139,21 @@ test('fixed-step flight and attacks agree across frame rates; idle updates consu
   assert.deepEqual(run(30), run(120));
 });
 
-test('E and the spray stick change height independently of Shift, movement, and firing', () => {
-  assert.equal(aimingUp(new Set(['ShiftLeft', 'Space']), {}), false);
-  assert.equal(aimingUp(new Set(['KeyE', 'Space']), {}), true);
-  assert.equal(aimingUp(new Set(['Fire', 'FireUp']), {}), true);
-  assert.equal(aimingUp(new Set(), {}, true), true);
-  assert.equal(aimingUp(new Set(), { airborne: true }), true);
-  const aim = createSprayAim(), player = { x: 0, z: 0, dx: 0, dz: -1 };
-  const front = { alive: true, x: 2, z: -5 }, back = { alive: true, x: 0, z: 3 };
-  assert.equal(aim(player, [back, front], true).target, front);
-  front.alive = false; assert.equal(aim(player, [back, front], true).target, null);
-  assert.equal(aim(player, [front], false).airborne, false);
+test('manual elevation and automatic gull targeting preserve the hero’s ground heading', () => {
+  const player = { x: 0, z: 0, dx: 0, dz: -1 };
+  const front = { alive: true, x: 2, z: -5, hitHeight: 4 };
+  const back = { alive: true, x: 0, z: 3, hitHeight: 4 };
+  const blocked = { alive: true, x: 0, z: -2, hitHeight: 3 };
+  const aim = createSprayAim((_hero, bird) => bird !== blocked);
+
+  assert.equal(aim(player, [back, front], false).target, null);
+  assert.equal(aim(player, [back, front, blocked], false, true).target, front);
+  assert.equal(aim(player, [front], false, true).airborne, true);
+  front.alive = false;
+  assert.deepEqual(aim(player, [back, front, blocked], false, true), {
+    dx: 0, dz: -1, airborne: false, target: null,
+  });
+  assert.equal(aim(player, [back, front], true).airborne, true);
   assert.deepEqual(player, { x: 0, z: 0, dx: 0, dz: -1 });
 });
 
@@ -187,7 +191,14 @@ test('air spray can repel moving birds in both arena and runner frames', () => {
     }, { refraction: false });
     for (let frame = 0; frame < 24 * 60; frame++) {
       flight.update(1 / 60, player, { scroll: runner ? 15 : 0 });
-      spray.update(1 / 60, true, emitter, aim(player, flight.birds, true), flight.birds);
+      const approaching = flight.birds.find(bird => bird.alive);
+      if (approaching) {
+        const dx = approaching.x - player.x, dz = approaching.z - player.z;
+        const distance = Math.hypot(dx, dz) || 1;
+        player.dx = dx / distance;
+        player.dz = dz / distance;
+      }
+      spray.update(1 / 60, true, emitter, aim(player, flight.birds, false, true), flight.birds);
     }
     assert.equal(repelled.size, 1, 'The rest of the flock stays in reserve'); assert.equal(impacts.length, 0);
   }

@@ -11,7 +11,7 @@ registerHooks({ resolve(s, c, next) {
 } });
 globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {} }) }) };
 const THREE = await import('three');
-const { aleksanterinkatuMap } = await import('../maps/aleksanterinkatu.js');
+const { aleksanterinkatuMap, ALEKSI_LANES } = await import('../maps/aleksanterinkatu.js');
 const { ALEKSI_TRAM_TURN, ALEKSI_SHORE, aleksiTramRoute } = await import('../maps/aleksi-waterfront.js');
 
 test('tram paths join the street, concentric quarter turns and quay without position or heading jumps', () => {
@@ -35,7 +35,7 @@ test('rails, articulated cars and liquid blockers follow the same land route thr
   const map = aleksanterinkatuMap.create(), { start, radius } = ALEKSI_TRAM_TURN;
   for (const lane of TRAM_LANES) {
     map.reset();
-    const laneIndex = TRAM_LANES.indexOf(lane), r = radius + lane;
+    const laneIndex = ALEKSI_LANES.indexOf(lane), r = radius + lane;
     for (const offset of [-.76, .76]) for (const angle of [.05, .4, .9, 1.5]) {
       const railR = r + offset, p = aleksiTramRoute(start + railR * angle, lane + offset);
       map.root.updateMatrixWorld(true);
@@ -61,11 +61,11 @@ test('rails, articulated cars and liquid blockers follow the same land route thr
 });
 
 test('bending trams have no phantom straight-lane collision and generated traffic never spawns over water', () => {
-  for (const lane of [0, 1]) {
+  for (const lane of [0, 2]) {
     const run = createRunnerRun({ ...aleksanterinkatuMap.runner, tramChance: 1, random: () => .2 });
     run.state.distance = 635; run.state.elapsed = 60; run.state.traffic.push({ id: -1, kind: 'tram', lane, progress: 700, speed: 7.5, alive: true, hit: false, passed: false });
     const result = run.update(.1), tram = run.state.traffic.find(a => a.id === -1);
-    const expected = aleksiTramRoute(tram.progress, TRAM_LANES[lane]);
+    const expected = aleksiTramRoute(tram.progress, ALEKSI_LANES[lane]);
     assert.equal(result.crash, null); assert.equal(result.hits, 0);
     assert.equal(tram.x, expected.x); assert.equal(tram.z, run.state.distance + expected.z);
   }
@@ -77,7 +77,7 @@ test('bending trams have no phantom straight-lane collision and generated traffi
       run.update(1 / 30);
       for (const agent of run.state.traffic) {
         if (agent.kind === 'tram') {
-          const rear = aleksiTramRoute(agent.progress + TRAM_CAR_OFFSET, TRAM_LANES[agent.lane]);
+          const rear = aleksiTramRoute(agent.progress + TRAM_CAR_OFFSET, ALEKSI_LANES[agent.lane]);
           assert.ok(rear.z > -ALEKSI_SHORE + 4);
         } else if (!agent.crossing) assert.ok(agent.progress <= run.length);
       }

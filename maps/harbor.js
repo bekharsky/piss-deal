@@ -395,15 +395,13 @@ function buildHarbor(scene, showPlazaMarket) {
   }
 
 
+  const trafficColliders = [[], [duster.collider], [tram.collider], [tram.collider, duster.collider]];
   let sceneryTime = 0, tramCell = null, lastParking = -1;
   return {
     colliders,
     buildings,
     targets: [duster],
-    dynamicColliders: () => [
-      ...(tram.root.visible ? [tram.collider] : []),
-      ...(duster.alive ? [duster.collider] : []),
-    ],
+    dynamicColliders: () => trafficColliders[2 * Number(tram.root.visible) + Number(duster.alive)],
     reset() {
       tram.reset();
       // Exclude the previous slot on retry and stay parallel to the rails.
