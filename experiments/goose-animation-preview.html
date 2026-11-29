@@ -22,10 +22,10 @@
   <script type="module">
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-    import { createArenaCombat } from '../arena-combat.js';
-    import { createEnemy, animateEnemy, loadEnemyModels, disposeEnemy } from '../enemies.js';
-    import { loadHero } from '../models/hero-loader.js';
-    import { createHero, animateHero, HERO_HEIGHT, HERO_BASE_HEIGHT } from '../hero.js';
+    import { createArenaCombat } from '../src/arena/arena-combat.js';
+    import { createEnemy, animateEnemy, loadEnemyModels, disposeEnemy } from '../src/actors/enemies.js';
+    import { loadHero } from '../src/models/hero-loader.js';
+    import { createHero, animateHero, HERO_HEIGHT, HERO_BASE_HEIGHT } from '../src/actors/hero.js';
 
     const canvas = document.querySelector('#preview');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });

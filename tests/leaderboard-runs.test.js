@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { listLeaderboardRuns, saveLeaderboardRun } from '../worker/leaderboard-runs.js';
-import { createLeaderboard } from '../leaderboard.js';
+import { createLeaderboard } from '../src/ui/leaderboard.js';
 
 function bind(sqlite, sql, args = []) {
   return {

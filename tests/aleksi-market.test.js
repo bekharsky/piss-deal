@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { registerHooks } from 'node:module';
-import { TRAM_LANES } from '../runner/course.js';
-import { TRAM_CAR_OFFSET, TRAM_CAR_HALF_LENGTH, TRAM_CAR_HALF_WIDTH } from '../runner/tram-route.js';
+import { TRAM_LANES } from '../src/runner/course.js';
+import { TRAM_CAR_OFFSET, TRAM_CAR_HALF_LENGTH, TRAM_CAR_HALF_WIDTH } from '../src/runner/tram-route.js';
 
 registerHooks({ resolve(s, c, next) {
   if (s === 'three') s = new URL('../vendor/three-0.180.0/build/three.module.min.js', import.meta.url).href;
@@ -10,8 +10,8 @@ registerHooks({ resolve(s, c, next) {
   return next(s, c);
 } });
 const THREE = await import('three');
-const { aleksanterinkatuMap } = await import('../maps/aleksanterinkatu.js');
-const { aleksiTramRoute } = await import('../maps/aleksi-waterfront.js');
+const { aleksanterinkatuMap } = await import('../src/maps/aleksanterinkatu.js');
+const { aleksiTramRoute } = await import('../src/maps/aleksi-waterfront.js');
 
 test('granite setts cover street, pavements, crossings and quay with shared filtered colour and relief maps', () => {
   const map = aleksanterinkatuMap.create(), paving = map.root.getObjectByName('Aleksi granite paving');

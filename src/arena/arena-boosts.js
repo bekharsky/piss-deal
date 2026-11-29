@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { createSpeedSkates } from './models/speed-skate.js';
-import { disposeObject } from './world/dispose.js';
+import { createSpeedSkates } from '../models/speed-skate.js';
+import { disposeObject } from '../world/dispose.js';
 
 export const SKATE_SPEED_MULTIPLIER = 2;
 

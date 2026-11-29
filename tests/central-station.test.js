@@ -9,7 +9,7 @@ registerHooks({ resolve(specifier, context, next) {
 } });
 globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {} }) }) };
 const THREE = await import('three');
-const { centralStationMap } = await import('../maps/central-station.js');
+const { centralStationMap } = await import('../src/maps/central-station.js');
 
 test('the forecourt and Oodi arcade share a continuous playable plaza with reachable pickups', () => {
   const map = centralStationMap.create(), radius = .74;

@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { animateHero, createHero } from '../hero.js';
-import { createSleighParts } from '../models/sleigh.js';
-import { createSleighAssembly } from '../sleigh-assembly.js';
-import { createSleighIntro } from '../sleigh-intro.js';
-import { createVictoryFlight } from '../victory-flight.js';
-import { randomSleighCachePoint, sleighGuardPosts, spacedGuardPosts } from '../sleigh-search.js';
-import { arenaBalance, OPENING_GOOSE_RADIUS, placeArenaBonuses, placeArenaPatrols, placeOpeningGeese } from '../arena-layout.js';
-import { maps } from '../maps/index.js';
-import { createGameCamera } from '../world/game-camera.js';
+import { animateHero, createHero } from '../src/actors/hero.js';
+import { createSleighParts } from '../src/models/sleigh.js';
+import { createSleighAssembly } from '../src/cinematics/sleigh-assembly.js';
+import { createSleighIntro } from '../src/cinematics/sleigh-intro.js';
+import { createVictoryFlight } from '../src/cinematics/victory-flight.js';
+import { randomSleighCachePoint, sleighGuardPosts, spacedGuardPosts } from '../src/arena/sleigh-search.js';
+import { arenaBalance, OPENING_GOOSE_RADIUS, placeArenaBonuses, placeArenaPatrols, placeOpeningGeese } from '../src/arena/arena-layout.js';
+import { maps } from '../src/maps/index.js';
+import { createGameCamera } from '../src/world/game-camera.js';
 
 test('every arena keeps its sleigh cache reachable, hidden and surrounded by valid guard posts', () => {
   globalThis.document = { createElement: () => ({ getContext: () => ({

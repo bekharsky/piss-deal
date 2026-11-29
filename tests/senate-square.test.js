@@ -13,12 +13,12 @@ globalThis.document = {
   createElement: () => ({ getContext: () => ({ fillRect() {}, strokeRect() {}, fillText() {}, measureText: text => ({ width: text.length * 24 }) }) }),
 };
 const THREE = await import('three');
-const { senateSquareMap } = await import('../maps/senate-square.js');
-const { harborMap } = await import('../maps/harbor.js');
-const { maps, mapOrder } = await import('../maps/index.js');
-const { createCampaign } = await import('../waves.js');
-const { createMapManager } = await import('../world/map-manager.js');
-const { createGameCamera } = await import('../world/game-camera.js');
+const { senateSquareMap } = await import('../src/maps/senate-square.js');
+const { harborMap } = await import('../src/maps/harbor.js');
+const { maps, mapOrder } = await import('../src/maps/index.js');
+const { createCampaign } = await import('../src/campaign/waves.js');
+const { createMapManager } = await import('../src/world/map-manager.js');
+const { createGameCamera } = await import('../src/world/game-camera.js');
 
 function heroProjection(camera, spawn) {
   camera.updateMatrixWorld(true);

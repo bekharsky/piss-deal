@@ -8,10 +8,10 @@ registerHooks({ resolve(specifier, context, next) {
   return next(specifier, context);
 } });
 const THREE = await import('three');
-const { createSceneryModel } = await import('../maps/scenery-model.js');
-const { addTree } = await import('../maps/vegetation.js');
-const { registerBuilding, createBuildingVisibility } = await import('../world/building-visibility.js');
-const { disposeObject } = await import('../world/dispose.js');
+const { createSceneryModel } = await import('../src/maps/scenery-model.js');
+const { addTree } = await import('../src/maps/vegetation.js');
+const { registerBuilding, createBuildingVisibility } = await import('../src/world/building-visibility.js');
+const { disposeObject } = await import('../src/world/dispose.js');
 
 test('scenery merges indexed and silhouette geometry, preserves colours and transfers ownership once', () => {
   const model = createSceneryModel('Mixed detail');

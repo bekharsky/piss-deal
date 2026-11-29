@@ -7,9 +7,9 @@ registerHooks({ resolve(specifier, context, nextResolve) {
   return nextResolve(specifier, context);
 } });
 const THREE = await import('three');
-const { createBurstEffects } = await import('../burst-effects.js');
-const { createSpraySystem } = await import('../spray-system.js');
-const { createLiquidStream } = await import('../liquid.js');
+const { createBurstEffects } = await import('../src/combat/burst-effects.js');
+const { createSpraySystem } = await import('../src/combat/spray-system.js');
+const { createLiquidStream } = await import('../src/combat/liquid.js');
 
 test('burst storage stays bounded through repeated kills, expiry, scrolling and restart', () => {
   const scene = new THREE.Scene(), effects = createBurstEffects(scene, 32);

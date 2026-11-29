@@ -16,10 +16,10 @@ globalThis.document = {
   }
 };
 const THREE = await import('three');
-const { harborMap } = await import('../maps/harbor.js');
+const { harborMap } = await import('../src/maps/harbor.js');
 const CITY_SPAWN = harborMap.spawn;
-const { createArenaCombat } = await import('../arena-combat.js');
-const { createMedkits } = await import('../medkits.js');
+const { createArenaCombat } = await import('../src/arena/arena-combat.js');
+const { createMedkits } = await import('../src/combat/medkits.js');
 const setup = () => {
   const scene = new THREE.Scene();
   const city = harborMap.create();

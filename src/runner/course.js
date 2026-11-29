@@ -1,6 +1,6 @@
 import { TRAM_CAR_OFFSET } from './tram-route.js';
 import { createEncounters } from './encounters.js';
-import { CAMEO_KINDS, CAMEO_HEALTH, cameoGaitForDistance, isCameo, STUMBLE_DURATION } from './cameo-roster.js';
+import { CAMEO_KINDS, CAMEO_HEALTH, cameoGaitForDistance, isCameo, STUMBLE_DURATION } from '../actors/cameos/cameo-roster.js';
 
 export const BAANA_LENGTH = 700;
 export const RIDER_BONUS = 50;

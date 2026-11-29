@@ -1,34 +1,45 @@
 # Piss Deal
 
-Bad Bad Boy is loose in Helsinki. Take the city's cheekiest sculpture through lively squares, waterfront streets and two fast runs, armed with a very personal spray attack.
+**[Play in your browser](https://bekharsky.github.io/piss-deal/)**
 
-**[Play Piss Deal](https://bekharsky.github.io/piss-deal/)**
+A drone knocks Santa’s sleigh apart over Helsinki on Christmas Eve. You play Bad Bad Boy, the city’s famously mischievous sculpture. Recover all six pieces, fend off barnacle geese with a well-aimed spray, and get Santa back in the air.
 
-## The journey
+## The route
 
-Rebuild Joulupukki’s sleigh after it breaks apart over Helsinki on Christmas Eve. In **West Harbor**, **Kamppi**, **Central Station** and **Senate Square**, search behind the buildings for the pieces. Barnacle geese guard the hiding places and give chase. Four seagulls circle overhead and attack one at a time. Medkits restore health and Battery cans turn your spray into a bright triple stream.
+West Harbor → Baana Run → Amos Rex → Central Station → Aleksanterinkatu → Senate Square
 
-In **Baana** and **Aleksanterinkatu**, run to the part floating above the finish line. Change lanes to slip past geese, cyclists, scooters, roadworks and trams, and watch for the six seagulls overhead. Your score and sleigh parts carry into the next district. The segments in the upper-left corner show how many parts you’ve found. Each part clicks into place in a 3D assembly scene. Fit all six to win.
-
-Each part gives 500 points plus a speed bonus that depends on the district and how long you took. The first six enemies you defeat in a district give 70 points each, and later defeats give 25 each, up to 600 combat points. You lose 105 points for each heart of damage you take, even if a medkit heals it. Runner dodges add a small bonus.
-
-Satirical caricatures emerge from behind buildings, follow the hero around corners and crowd his view. During runs they approach from the shoulders and briefly match his pace where space allows. A portrait appears when they get close. A splash sends them running away. They are harmless and award no points.
-
-The city is an affectionate arcade version of Helsinki: a ferry and cranes at the harbour, market stalls and landmark façades along Aleksanterinkatu, the Chapel of Silence in Kamppi, and the cathedral above Senate Square. From the lantern bearers at Central Station, walk past Postitalo and between Kiasma and Sanomatalo to the timber canopy of Oodi. Look for copper-trimmed gables, white birch trunks and tiered spruces. Each district opens in clear weather, rain or snow. Wet paving catches the sky, and snow settles on roofs and branches throughout the district.
+- **Search the districts.** Sleigh parts are hidden in four arenas, with geese guarding each hiding place. The sleigh icon in the top-left turns blue when you’re far from the part and red as you get closer.
+- **Run the routes.** In Baana and Aleksanterinkatu, the part waits at the finish. Change lanes to dodge roadworks, cyclists, and scooters. On Aleksanterinkatu, a seagull swoops in along the track of an approaching tram, briefly chases you, then banks toward the center.
+- **Finish the sleigh.** Each piece fits into place in a short assembly scene. Once you have all six, watch Santa take off from Senate Square, then see and share your score.
 
 ## Controls
 
-| | Desktop | Touchscreen |
+| Action | Keyboard and mouse | Touchscreen |
 | --- | --- | --- |
-| Move | W/A/S/D move up/left/down/right independently of aim. | Left joystick |
-| Drive with the arrows | Up/Down move forward/back. Left/Right steer until the mouse moves again. | |
-| Aim with the mouse | The hero faces the crosshair while moving in any direction. | |
-| Spray | Press Space to spray forward, or left-click to spray at the crosshair. Tap for a short spray, or hold for more range. | Tap the right spray button, or hold for more range. |
-| Aim at seagulls | Hold E while spraying | Drag upward from the spray button |
-| Pause | Esc | Pause button |
+| Move and aim in arenas | **WASD** to move, mouse to aim. With arrow keys, **← / →** turn and **↑ / ↓** move forward and back. | Left joystick moves and turns. |
+| Steer on running levels | **A / D** or **← / →** change lanes. **W / ↑** accelerates, **S / ↓** brakes. | Left joystick changes lanes horizontally and controls speed vertically. |
+| Spray | Left-click or press **Space**. Hold for more range. | Tap or hold the right spray control. |
+| Pause | **Esc** | Pause button |
 
-In the running districts, left and right change lanes while up and down accelerate or brake. Choose **Restart Game** from the pause menu to start again at Jätkäsaari.
+The spray automatically aims at a seagull in front of you while you fire. On phones, turn the screen sideways. Use the speaker icon to enable sound.
+
+## Run locally
+
+Use Node.js 22, the version used by CI.
+
+```sh
+npm ci
+npm start
+```
+
+Open [the local game](http://127.0.0.1:5173/). The [Debug Maps menu](http://127.0.0.1:5173/?debug=maps) opens the intro, any of the six maps, or the outro directly.
+
+- `npm test` runs the test suite.
+- `npm run build` builds the static site into `dist/`.
+- `npm run preview` serves the production build locally.
+
+The browser game uses JavaScript, Three.js, and Vite. Its code lives in [src/](./src/), with separate directories for maps, actors, combat, runner logic, cinematics, and UI. The online leaderboard runs on Cloudflare Workers. [Leaderboard setup](./worker/README.md) · [Development notes](./docs/gameplay-and-development-notes.md)
 
 ## Credits
 
-Inspired by Tommi Toija's *Bad Bad Boy* sculpture. See the [model and asset credits](./CREDITS.md) and the [in-game credits](https://bekharsky.github.io/piss-deal/credits.html). The [working notes](./docs/gameplay-and-development-notes.md) describe the current game structure and development workflow.
+The original *Bad Bad Boy* sculpture is by **Tommi Toija**. The source 3D model was posted by **Ari Savolainen**. Piss Deal is an independent game and claims no rights in the original sculpture or the source model. [Full model, sound, and music credits](./CREDITS.md) · [In-game credits](https://bekharsky.github.io/piss-deal/credits.html)

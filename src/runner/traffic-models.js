@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { createSceneryModel } from '../maps/scenery-model.js';
 import { TRAM_CAR_OFFSET } from './tram-route.js';
-import { createCameoModel, animateCameo } from './cameo-models.js';
-import { isCameo } from './cameo-roster.js';
+import { createCameoModel, animateCameo } from '../actors/cameos/cameo-models.js';
+import { isCameo } from '../actors/cameos/cameo-roster.js';
 import { paintFigure } from '../world/painted-material.js';
 
 export const TRAFFIC_PALETTE = { green: '#358966', blue: '#36899b', red: '#cf5847' };

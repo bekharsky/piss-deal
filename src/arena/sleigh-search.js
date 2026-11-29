@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createSleighPartDisplay } from './models/sleigh.js';
+import { createSleighPartDisplay } from '../models/sleigh.js';
 
 const CACHE_RADIUS = 1.55;
 const CACHE_VIEW_HEIGHT = 1.8;

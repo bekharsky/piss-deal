@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { preventGameZoom } from '../gesture-guard.js';
+import { preventGameZoom } from '../src/input/gesture-guard.js';
 
 function dispatch(surface, type, touches = 0) {
   const event = new Event(type, { cancelable: true });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createArenaCombat } from '../arena-combat.js';
+import { createArenaCombat } from '../src/arena/arena-combat.js';
 
 const enemy = (x = 0) => ({ x, z: 0, alive: true, size: .5, speed: 1, attack: 0, hit: 0, root: { rotation: {}, position: { set() {} } } });
 function fixture(enemies, hp = 5, getSprayRange, onAttack, onChase) {

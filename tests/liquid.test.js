@@ -11,9 +11,9 @@ registerHooks({
   }
 });
 const THREE = await import('three');
-const { createLiquidStream, maxGroundSprayRange } = await import('../liquid.js');
-const { ENEMY_HEALTH } = await import('../waves.js');
-const { createEnemy, loadEnemyModels } = await import('../enemies.js');
+const { createLiquidStream, maxGroundSprayRange } = await import('../src/combat/liquid.js');
+const { ENEMY_HEALTH } = await import('../src/campaign/waves.js');
+const { createEnemy, loadEnemyModels } = await import('../src/actors/enemies.js');
 
 function setup(refraction = true, options = {}) {
   const scene = new THREE.Scene();
@@ -171,9 +171,9 @@ test('disabling refraction preserves gloss, pressure, range, and collision damag
 });
 
 test('runner liquid clears approaching riders while roadwork obstacles survive and still collide', async () => {
-  const { createBaanaRun, trafficProfile, riderHealth } = await import('../runner/baana-run.js');
+  const { createRunnerRun, trafficProfile, riderHealth } = await import('../src/runner/course.js');
   for (const kind of ['bike', 'scooter', 'cone', 'tractor', 'barrier', 'trench']) {
-    const run = createBaanaRun();
+    const run = createRunnerRun();
     const rider = ['bike', 'scooter'].includes(kind);
     const agent = { id: -1, kind, lane: 1, speed: rider ? 5.2 : 0,
       progress: 38, hp: rider ? riderHealth(kind) : 1.5,
@@ -196,9 +196,9 @@ test('runner liquid clears approaching riders while roadwork obstacles survive a
 
 
 test('runner liquid can startle either passer-by from the adjacent outer lane', async () => {
-  const { createBaanaRun, trafficProfile, riderHealth } = await import('../runner/baana-run.js');
+  const { createRunnerRun, trafficProfile, riderHealth } = await import('../src/runner/course.js');
   for (const [kind, side] of [['cnmroa', -1], ['nelpe', 1]]) {
-    const run = createBaanaRun({ riderKinds: [kind], roadworkKinds: [] }), { hitHeight, size } = trafficProfile(kind);
+    const run = createRunnerRun({ riderKinds: [kind], roadworkKinds: [] }), { hitHeight, size } = trafficProfile(kind);
     const lane = side < 0 ? 0 : 2;
     run.dodge(side);
     const agent = { id: -1, kind, x: run.lanes[lane] + side * .85, z: -38, speed: 1.8, progress: 38,
@@ -220,9 +220,9 @@ test('runner liquid can startle either passer-by from the adjacent outer lane', 
 });
 
 test('a brief uncharged runner spray clears bikes, but scooters survive and still cause contact damage', async () => {
-  const { createBaanaRun, trafficProfile, riderHealth } = await import('../runner/baana-run.js');
+  const { createRunnerRun, trafficProfile, riderHealth } = await import('../src/runner/course.js');
   for (const kind of ['bike', 'scooter']) {
-    const run = createBaanaRun(), profile = trafficProfile(kind);
+    const run = createRunnerRun(), profile = trafficProfile(kind);
     const agent = { id: -1, kind, lane: 1, speed: 5.2, progress: 7.5, hp: riderHealth(kind),
       hitHeight: profile.hitHeight, size: profile.size, x: 0, z: -7.5, alive: true, hit: false, passed: false };
     run.state.traffic.push(agent);

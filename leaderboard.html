@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#173d35" />
     <title>Leaderboard — Piss Deal</title>
-    <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./src/ui/style.css" />
   </head>
   <body class="scores-page">
     <main class="card scores-card">
@@ -18,7 +18,7 @@
       <a class="leaderboard-link" href="./">Back to game</a>
     </main>
     <script type="module">
-      import { createLeaderboardView } from './leaderboard.js';
+      import { createLeaderboardView } from './src/ui/leaderboard.js';
 
       const view = createLeaderboardView(document.querySelector('#leaderboard-list'), document.querySelector('#leaderboard-status'));
       view.refresh();

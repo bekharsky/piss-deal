@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createCampaign, createWaveDirector, enemyHealth } from '../waves.js';
+import { createCampaign, createWaveDirector, enemyHealth } from '../src/campaign/waves.js';
 
 test('campaign rotates completed maps in two-wave blocks while difficulty keeps increasing', () => {
   const campaign = createCampaign(['harbor', 'senate-square', 'kamppi']);

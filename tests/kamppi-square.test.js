@@ -11,11 +11,11 @@ registerHooks({
 });
 globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {} }) }) };
 const THREE = await import('three');
-const { kamppiSquareMap } = await import('../maps/kamppi-square.js');
-const { maps, mapOrder } = await import('../maps/index.js');
-const { createCampaign, createWaveDirector } = await import('../waves.js');
-const { createMapManager } = await import('../world/map-manager.js');
-const { createArenaBoosts } = await import('../arena-boosts.js');
+const { kamppiSquareMap } = await import('../src/maps/kamppi-square.js');
+const { maps, mapOrder } = await import('../src/maps/index.js');
+const { createCampaign, createWaveDirector } = await import('../src/campaign/waves.js');
+const { createMapManager } = await import('../src/world/map-manager.js');
+const { createArenaBoosts } = await import('../src/arena/arena-boosts.js');
 
 test('Kamppi follows Baana, supports direct/debug starts and retains normal difficulty', () => {
   const campaign = createCampaign(maps.map(map => map.id));

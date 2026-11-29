@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { createSceneryModel } from '../maps/scenery-model.js';
-import { animateGoose, createGooseModel, gooseRig } from '../goose.js';
+import { animateGoose, createGooseModel, gooseRig } from '../actors/goose.js';
 import { createTrafficModel, animateTraffic } from './traffic-models.js';
 import { RUN_LANES, TRAFFIC_COLORS, TRAFFIC_CAPACITY, ROADWORK_TYPES, RUNNER_IMPACT_PAUSE } from './course.js';
-import { isCameo } from './cameo-roster.js';
-import { animateCameo } from './cameo-models.js';
+import { isCameo } from '../actors/cameos/cameo-roster.js';
+import { animateCameo } from '../actors/cameos/cameo-models.js';
 import { paintFigure } from '../world/painted-material.js';
-import { prepareFadingMaterials, setModelAppearance } from './model-appearance.js';
+import { prepareFadingMaterials, setModelAppearance } from '../models/model-appearance.js';
 
 // Geometry is shared within this map; hit-flash materials belong to each slot.
 export function createRunnerTraffic(root, name, { riderKinds = ['bike', 'scooter'], lanes = RUN_LANES, tramChance = 0, tramRoute = null, roadworkKinds = ROADWORK_TYPES } = {}) {

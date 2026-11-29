@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { registerHooks } from 'node:module';
-import { createTramTurn, TRAM_CAR_OFFSET } from '../runner/tram-route.js';
-import { createRunnerRun, TRAM_LANES } from '../runner/course.js';
+import { createTramTurn, TRAM_CAR_OFFSET } from '../src/runner/tram-route.js';
+import { createRunnerRun, TRAM_LANES } from '../src/runner/course.js';
 
 registerHooks({ resolve(s, c, next) {
   if (s === 'three') s = new URL('../vendor/three-0.180.0/build/three.module.min.js', import.meta.url).href;
@@ -11,8 +11,8 @@ registerHooks({ resolve(s, c, next) {
 } });
 globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {} }) }) };
 const THREE = await import('three');
-const { aleksanterinkatuMap, ALEKSI_LANES } = await import('../maps/aleksanterinkatu.js');
-const { ALEKSI_TRAM_TURN, ALEKSI_SHORE, aleksiTramRoute } = await import('../maps/aleksi-waterfront.js');
+const { aleksanterinkatuMap, ALEKSI_LANES } = await import('../src/maps/aleksanterinkatu.js');
+const { ALEKSI_TRAM_TURN, ALEKSI_SHORE, aleksiTramRoute } = await import('../src/maps/aleksi-waterfront.js');
 
 test('tram paths join the street, concentric quarter turns and quay without position or heading jumps', () => {
   const { start, radius } = ALEKSI_TRAM_TURN;

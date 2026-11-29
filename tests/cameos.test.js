@@ -8,13 +8,13 @@ registerHooks({ resolve(specifier, context, next) {
   return next(specifier, context);
 } });
 const THREE = await import('three');
-const { baanaMap } = await import('../maps/baana.js');
-const { aleksanterinkatuMap } = await import('../maps/aleksanterinkatu.js');
-const { createRunnerRun, riderHealth, trafficProfile } = await import('../runner/course.js');
-const { createRunnerTraffic } = await import('../runner/track-renderer.js');
-const { disposeObject } = await import('../world/dispose.js');
-const { CAMEO_KINDS, isCameo } = await import('../runner/cameo-roster.js');
-const { createCameoModel, animateCameo } = await import('../runner/cameo-models.js');
+const { baanaMap } = await import('../src/maps/baana.js');
+const { aleksanterinkatuMap } = await import('../src/maps/aleksanterinkatu.js');
+const { createRunnerRun, riderHealth, trafficProfile } = await import('../src/runner/course.js');
+const { createRunnerTraffic } = await import('../src/runner/track-renderer.js');
+const { disposeObject } = await import('../src/world/dispose.js');
+const { CAMEO_KINDS, isCameo } = await import('../src/actors/cameos/cameo-roster.js');
+const { createCameoModel, animateCameo } = await import('../src/actors/cameos/cameo-models.js');
 const seeded = seed => () => ((seed = seed * 16807 % 2147483647) - 1) / 2147483646;
 
 test('campaign cameo roster includes the seven retained characters', () => {

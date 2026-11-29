@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { balanceSpeech } from '../speech-layout.js';
+import { balanceSpeech } from '../src/ui/speech-layout.js';
 
 test('speech keeps a short line intact and balances wrapping without an orphan word', () => {
   const measure = text => text.length;

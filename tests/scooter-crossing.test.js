@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createRunnerRun, TRAM_LANES, RUNNER_BRAKE, RUNNER_BOOST, SCOOTER_HEALTH } from '../runner/course.js';
+import { createRunnerRun, TRAM_LANES, RUNNER_BRAKE, RUNNER_BOOST, SCOOTER_HEALTH } from '../src/runner/course.js';
 
 // Begin after normal traffic stops spawning, isolating a real generated pair.
 function crossingRun(throttle, lane = 0) {

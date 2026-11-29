@@ -9,14 +9,14 @@ registerHooks({ resolve(specifier, context, next) {
 } });
 globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {}, strokeRect() {}, measureText: text => ({ width: text.length * 24 }) }) }) };
 const THREE = await import('three');
-const { baanaMap } = await import('../maps/baana.js');
-const { harborMap } = await import('../maps/harbor.js');
-const { createMapManager } = await import('../world/map-manager.js');
-const { CAMEO_KINDS } = await import('../runner/cameo-roster.js');
-const { createBaanaRun, TRAFFIC_CAPACITY } = await import('../runner/baana-run.js');
+const { baanaMap } = await import('../src/maps/baana.js');
+const { harborMap } = await import('../src/maps/harbor.js');
+const { createMapManager } = await import('../src/world/map-manager.js');
+const { CAMEO_KINDS } = await import('../src/actors/cameos/cameo-roster.js');
+const { createRunnerRun, TRAFFIC_CAPACITY } = await import('../src/runner/course.js');
 
 test('Baana recycles scenery and traffic with bounded geometry and all rider colour variants', () => {
-  const map = baanaMap.create(), run = createBaanaRun({ ...baanaMap.runner, random: () => .6 });
+  const map = baanaMap.create(), run = createRunnerRun({ ...baanaMap.runner, random: () => .6 });
   assert.equal(map.mode, 'runner'); assert.equal(map.canStandAt(0, 0, .736), true);
   assert.equal(map.pickupCapacity('medkit'), 0);
   const meshCount = () => { let count = 0; map.root.traverse(node => { if (node.isMesh) count++; }); return count; };

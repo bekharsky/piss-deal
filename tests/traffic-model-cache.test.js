@@ -8,8 +8,8 @@ registerHooks({ resolve(specifier, context, next) {
   return next(specifier, context);
 } });
 
-const { createTrafficModel, animateTraffic } = await import('../runner/traffic-models.js');
-const { disposeObject } = await import('../world/dispose.js');
+const { createTrafficModel, animateTraffic } = await import('../src/runner/traffic-models.js');
+const { disposeObject } = await import('../src/world/dispose.js');
 
 test('cached traffic templates give each map independent disposable resources and poses', () => {
   const first = createTrafficModel('bike', 'green');

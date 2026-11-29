@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { chooseWeather, createWeather } from '../world/weather.js';
+import { chooseWeather, createWeather } from '../src/world/weather.js';
 
 test('district weather resets precipitation and surface uniforms without replacing map resources', () => {
   assert.deepEqual([0, .549, .55, .819, .82, .999].map(chooseWeather),

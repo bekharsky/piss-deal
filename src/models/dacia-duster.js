@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const MODEL_URL = new URL('../assets/renault-duster.glb', import.meta.url);
+const MODEL_URL = new URL('../../assets/renault-duster.glb', import.meta.url);
 const PAINT_COLOR = '#153b68';
 const PAINT_MATERIALS = new Set(['Material#4', 'PaletteMaterial005']);
 const MODEL_SCALE = new THREE.Vector3(.75, .9, .81);

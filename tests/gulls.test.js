@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { registerHooks } from 'node:module';
-import { createGullFlight, GULL_COUNT, RUNNER_GULL_COUNT } from '../gull-flight.js';
-import { createSprayAim } from '../spray-aim.js';
+import { createGullFlight, GULL_COUNT, RUNNER_GULL_COUNT } from '../src/actors/gull-flight.js';
+import { createSprayAim } from '../src/combat/spray-aim.js';
 
 registerHooks({ resolve(specifier, context, nextResolve) {
   if (specifier === 'three') specifier = new URL('../vendor/three-0.180.0/build/three.module.min.js', import.meta.url).href;
@@ -10,8 +10,8 @@ registerHooks({ resolve(specifier, context, nextResolve) {
   return nextResolve(specifier, context);
 } });
 const THREE = await import('three');
-const { createSpraySystem } = await import('../spray-system.js');
-const { createSeagulls } = await import('../seagulls.js');
+const { createSpraySystem } = await import('../src/combat/spray-system.js');
+const { createSeagulls } = await import('../src/actors/seagulls.js');
 
 function setup(value = .1, runner = false, options = {}) {
   const impacts = [], player = { x: 0, z: 0, radius: .74 };
@@ -206,7 +206,7 @@ test('air spray can repel moving birds in both arena and runner frames', () => {
 
 test('ambient attacks work with the real navigation and scenery on every campaign map', async () => {
   globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, strokeRect() {}, fillText() {}, measureText: text => ({ width: text.length * 24 }) }) }) };
-  const { maps } = await import('../maps/index.js');
+  const { maps } = await import('../src/maps/index.js');
   for (const definition of maps) {
     const world = definition.create(), impacts = [];
     try {
@@ -264,7 +264,7 @@ test('visible flight stays continuous through facade avoidance, retreat and re-e
 });
 
 test('retreat is rendered until the bird flies out of the frame instead of a timed visibility cut', async () => {
-  const { createGameCamera } = await import('../world/game-camera.js');
+  const { createGameCamera } = await import('../src/world/game-camera.js');
   const scene = new THREE.Scene(), player = { x: 0, z: 0, radius: .74 };
   const gulls = createSeagulls(scene, { canStandAt: () => true, lineClear3D: () => true }, { random: () => .1 });
   gulls.reset(player, false);
@@ -298,4 +298,47 @@ test('restarts and map changes reuse bounded bird resources and clear all marker
   let finalCount = 0; root.traverse(node => { if (node.isMesh) { finalCount++; assert.ok(geometries.has(node.geometry)); } });
   assert.equal(finalCount, meshCount); assert.equal(scene.children.length, 1);
   gulls.dispose(); assert.equal(scene.children.length, 0);
+});
+
+test('the tram warning gull approaches on the correct track, follows the hero and then climbs away', async () => {
+  const { createGameCamera } = await import('../src/world/game-camera.js');
+  const scene = new THREE.Scene(), player = { x: 0, z: 0, radius: .74 }, calls = [];
+  const gulls = createSeagulls(scene, { canStandAt: () => true, lineClear3D: () => true }, { onCall: cue => calls.push(cue) });
+  const cue = scene.getObjectByName('Rear tram warning gull');
+  const ambient = scene.children[0].children[0];
+  assert.equal(cue.children[0].geometry, ambient.children[0].geometry);
+  const cameras = [[1440, 900, false], [844, 390, true]].map(([width, height, touch]) => {
+    const rig = createGameCamera();
+    rig.resize(width, height, touch);
+    rig.frameRunner(1, 0, true, true);
+    return rig.camera;
+  });
+  for (const x of [-2.2, 2.2]) {
+    gulls.reset(player, true);
+    assert.equal(cue.visible, false);
+    const tram = { x, spawnTime: 10 };
+    gulls.updateTramWarning(10, tram, 0);
+    assert.equal(cue.visible, true);
+    assert.equal(cue.position.x, x);
+    for (const camera of cameras) assert.ok(cue.position.clone().project(camera).y < -1);
+    gulls.updateTramWarning(10.6, tram, x);
+    assert.ok(Math.abs(cue.position.x - x) < .03);
+    const trailedDistance = cue.position.z;
+    gulls.updateTramWarning(11.05, tram, x / 2);
+    assert.ok(Math.abs(cue.position.x - x / 2) < .03, 'The gull follows a change of lane');
+    assert.equal(cue.position.z, trailedDistance, 'The gull holds a short distance behind the hero');
+    for (const camera of cameras) assert.ok(Math.abs(cue.position.clone().project(camera).y) < 1);
+    gulls.updateTramWarning(11.55, tram, -x);
+    assert.ok(Math.abs(cue.position.x) < Math.abs(x / 2));
+    assert.ok(Math.sign(cue.position.x) === Math.sign(x), 'The bird banks toward center as the hero steers away');
+    gulls.updateTramWarning(12.65, tram, -x);
+    for (const camera of cameras) assert.ok(cue.position.clone().project(camera).y > 1);
+    gulls.updateTramWarning(12.72, tram, -x);
+    assert.equal(cue.visible, false);
+    assert.equal(gulls.birds.length, RUNNER_GULL_COUNT);
+    gulls.updateTramWarning(10.5, { ...tram, hit: true }, x);
+    assert.equal(cue.visible, false);
+  }
+  assert.deepEqual(calls, ['attack', 'attack']);
+  gulls.dispose();
 });

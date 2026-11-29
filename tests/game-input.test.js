@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bindGameInput } from '../game-input.js';
-import { createMouseAim } from '../mouse-aim.js';
+import { bindGameInput } from '../src/input/game-input.js';
+import { createMouseAim } from '../src/input/mouse-aim.js';
 
 function pointer(surface, type, target = surface, properties = {}) {
   const event = new Event(type, { cancelable: true });

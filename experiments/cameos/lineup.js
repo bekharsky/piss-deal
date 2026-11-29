@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createCameoModel, animateCameo } from '../../runner/cameo-models.js';
+import { createCameoModel, animateCameo } from '../../src/actors/cameos/cameo-models.js';
 
 const root = document.getElementById('cameo-lineup');
 const slider = root.querySelector('#lineup-angle');

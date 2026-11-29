@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CAMEO_KINDS } from '../runner/cameo-roster.js';
+import { CAMEO_KINDS } from '../actors/cameos/cameo-roster.js';
 import { createMap } from '../world/map.js';
 import { addTree } from './vegetation.js';
 import { createSceneryModel as model } from './scenery-model.js';
@@ -134,34 +134,6 @@ function junction(progress, index, paving) {
   return { root, targets };
 }
 
-function createRearTramLight() {
-  const material = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, toneMapped: false,
-    uniforms: { intensity: { value: 0 } },
-    vertexShader: `
-      varying vec2 roadUv;
-      void main() {
-        roadUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }`,
-    fragmentShader: `
-      varying vec2 roadUv;
-      uniform float intensity;
-      void main() {
-        vec2 offset = roadUv * 2.0 - 1.0;
-        float glow = 1.0 - smoothstep(0.08, 1.0, length(offset));
-        float rails = 1.0 - smoothstep(0.013, 0.072, abs(abs(offset.x) - 0.49));
-        float alpha = intensity * glow * (0.65 + 0.35 * rails);
-        gl_FragColor = vec4(mix(vec3(0.96, 0.045, 0.02), vec3(1.0, 0.36, 0.21), rails * 0.8), alpha);
-      }`,
-  });
-  const light = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 9), material);
-  light.name = 'Rear tram track glow';
-  light.rotation.x = -Math.PI / 2;
-  light.visible = false;
-  return light;
-}
-
 function buildAleksi(root) {
   const city = new THREE.Group(); city.name = 'Aleksanterinkatu street'; root.add(city);
   const paving = createAleksiPaving();
@@ -259,8 +231,6 @@ function buildAleksi(root) {
   const waterfront = createAleksiWaterfront(paving);
   city.add(...facades, waterfront.root, paving.finish());
   const traffic = createRunnerTraffic(root, 'Aleksanterinkatu', aleksanterinkatuMap.runner);
-  const rearTramLight = createRearTramLight();
-  root.add(rearTramLight);
   const finish = createRunnerFinish(root, 'Aleksanterinkatu', ALEKSI_LENGTH);
   let currentState = { distance: 0, elapsed: 0, traffic: [], crossings: [] }, colliderTime = -1;
   const tramColliders = [], colliderPool = Array.from({ length: TRAFFIC_CAPACITY * 2 }, () => ({ minX: 0, maxX: 0, minZ: 0, maxZ: 0, height: 3.2 }));
@@ -318,13 +288,6 @@ function buildAleksi(root) {
           marker.children[0].material.opacity = index === 0 || state.elapsed >= firstExpiry ? .75 + Math.sin(state.elapsed * 5) * .2 : .4;
         }
       }
-    }
-    const rear = state.traffic.find(agent => agent.rear && !agent.hit && !agent.passed);
-    rearTramLight.visible = !!rear;
-    if (rear) {
-      const approach = 1 - THREE.MathUtils.smoothstep(rear.z, 6, 29);
-      rearTramLight.position.set(rear.x, .112, 2.25 - approach * 1.45);
-      rearTramLight.material.uniforms.intensity.value = .76 + approach * .23;
     }
     traffic.update(state, viewPosition); finish.update(state);
   }

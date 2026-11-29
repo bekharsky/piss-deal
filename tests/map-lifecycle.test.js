@@ -11,11 +11,11 @@ registerHooks({
 });
 globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {} }) }) };
 const THREE = await import('three');
-const { createMap } = await import('../world/map.js');
-const { createMapManager } = await import('../world/map-manager.js');
-const { createNavigation } = await import('../world/navigation.js');
-const { createArenaBoosts } = await import('../arena-boosts.js');
-const { createMedkits } = await import('../medkits.js');
+const { createMap } = await import('../src/world/map.js');
+const { createMapManager } = await import('../src/world/map-manager.js');
+const { createNavigation } = await import('../src/world/navigation.js');
+const { createArenaBoosts } = await import('../src/arena/arena-boosts.js');
+const { createMedkits } = await import('../src/combat/medkits.js');
 
 function fixture(id, offset = 0, blockedSpawn = false) {
   const instances = [], disposed = [];

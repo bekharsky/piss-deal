@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bindRunnerInput, createLaneSteering, runnerThrottle } from '../runner/runner-input.js';
+import { bindRunnerInput, createLaneSteering, runnerThrottle } from '../src/runner/runner-input.js';
 
 function setup() {
   globalThis.window = new EventTarget(); globalThis.document = new EventTarget();

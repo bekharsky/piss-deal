@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CAMEO_KINDS, cameoGaitForDistance, STUMBLE_DURATION } from './runner/cameo-roster.js';
-import { prepareFadingMaterials, setModelAppearance } from './runner/model-appearance.js';
-import { createTrafficModel } from './runner/traffic-models.js';
-import { animateCameo } from './runner/cameo-models.js';
-import { disposeObject } from './world/dispose.js';
+import { CAMEO_KINDS, cameoGaitForDistance, STUMBLE_DURATION } from '../actors/cameos/cameo-roster.js';
+import { prepareFadingMaterials, setModelAppearance } from '../models/model-appearance.js';
+import { createTrafficModel } from '../runner/traffic-models.js';
+import { animateCameo } from '../actors/cameos/cameo-models.js';
+import { disposeObject } from '../world/dispose.js';
 
 const FIRST_ARRIVAL_DELAY = 1.25;
 const ARRIVAL_INTERVAL = 3.6;

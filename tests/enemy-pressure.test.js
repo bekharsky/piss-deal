@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createEnemyPressure } from '../enemy-pressure.js';
+import { createEnemyPressure } from '../src/campaign/enemy-pressure.js';
 
 function advance(pressure, seconds, living = 5, fps = 60) {
   let added = 0;

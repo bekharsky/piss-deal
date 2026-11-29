@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createNavigation } from '../world/navigation.js';
+import { createNavigation } from '../src/world/navigation.js';
 
 const bounds = { minX: -10, maxX: 10, minZ: -10, maxZ: 10 };
 const wall = { minX: .12, maxX: .13, minZ: -2, maxZ: 2, height: 1 };

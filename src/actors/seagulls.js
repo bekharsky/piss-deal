@@ -1,9 +1,31 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createGullFlight, RUNNER_GULL_COUNT } from './gull-flight.js';
-import { disposeObject } from './world/dispose.js';
+import { disposeObject } from '../world/dispose.js';
 
-// The reusable flock shares geometry and materials across birds.
+const TRAM_CUE_CALL = .2;
+const TRAM_CUE_CATCH_UP = .55;
+const TRAM_CUE_BANK = 1.08;
+const TRAM_CUE_DURATION = 2.7;
+const TRAM_CUE_TRAIL = 2.65;
+
+function tramGullHeight(age) {
+  const dip = 1 - THREE.MathUtils.smoothstep(age, 0, TRAM_CUE_CATCH_UP);
+  const climb = THREE.MathUtils.clamp((age - TRAM_CUE_BANK) / (TRAM_CUE_DURATION - TRAM_CUE_BANK), 0, 1);
+  return 3 + 1.25 * dip + 43 * climb ** 1.85;
+}
+
+function tramGullDistance(age) {
+  const approach = 1 - THREE.MathUtils.clamp(age / TRAM_CUE_CATCH_UP, 0, 1);
+  const departure = Math.max(0, age - TRAM_CUE_BANK);
+  return TRAM_CUE_TRAIL + 7.95 * approach ** 2 - 22 * departure ** 1.2;
+}
+
+function flapWings(wings, flap) {
+  for (const pivot of wings) pivot.rotation.z = flap * pivot.scale.x;
+}
+
+// The ambient flock and the tram cue share geometry and materials.
 export function createSeagulls(scene, world, callbacks = {}) {
   const root = new THREE.Group(); root.name = 'Ambient seagulls'; root.visible = false;
   scene.add(root);
@@ -48,7 +70,7 @@ export function createSeagulls(scene, world, callbacks = {}) {
     mesh.position.set(...position); mesh.scale.set(...scale); parent.add(mesh);
     return mesh;
   }
-  const models = Array.from({ length: RUNNER_GULL_COUNT }, () => {
+  function createBird() {
     const bird = new THREE.Group(); root.add(bird);
     bird.add(new THREE.Mesh(bodyGeometry, white), new THREE.Mesh(eyeGeometry, black));
     part(bird, cone, gold, [0, .14, .78], [1, 1, 1]);
@@ -57,11 +79,54 @@ export function createSeagulls(scene, world, callbacks = {}) {
       part(pivot, wing, wingMaterial, [0, 0, 0], [1, 1, 1]); bird.add(pivot);
       return pivot;
     });
+    return { bird, wings };
+  }
+
+  const models = Array.from({ length: RUNNER_GULL_COUNT }, () => {
+    const { bird, wings } = createBird();
     const shadow = part(root, shadowGeometry, shadowMaterial, [0, .09, 0], [2, 1, .8]);
     const marker = part(root, markerGeometry, new THREE.MeshBasicMaterial({ color: '#ffe29b', transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide }), [0, .1, 0], [1, 1, 1]);
     const drop = part(root, sphere, white, [0, 0, 0], [.12, .24, .12]);
     return { bird, wings, shadow, marker, drop };
   });
+  const tramCue = createBird();
+  tramCue.bird.name = 'Rear tram warning gull';
+  tramCue.bird.visible = false;
+  let cueTram = null, lastCueAge = 0, chaseX = 0;
+
+  function updateTramWarning(elapsed, tram, playerX) {
+    const age = tram ? elapsed - tram.spawnTime : Infinity;
+    const bird = tramCue.bird;
+    bird.visible = age >= 0 && age < TRAM_CUE_DURATION && !tram.hit && !tram.passed;
+    if (!bird.visible) return;
+    if (cueTram !== tram) {
+      cueTram = tram;
+      lastCueAge = -1;
+      chaseX = playerX;
+      bird.position.x = tram.x;
+    }
+    if (lastCueAge < TRAM_CUE_CALL && age >= TRAM_CUE_CALL) callbacks.onCall?.('attack');
+    const dt = Math.max(age - lastCueAge, 0);
+    // Approach from the occupied rail, shadow the runner, then show the escape
+    // route while the tram's front is still below the camera frame.
+    if (age < TRAM_CUE_BANK) chaseX = THREE.MathUtils.damp(chaseX, playerX, 9, dt);
+    const caughtUp = THREE.MathUtils.smoothstep(age, .19, TRAM_CUE_CATCH_UP);
+    const bank = THREE.MathUtils.smoothstep(age, TRAM_CUE_BANK, 1.7);
+    const x = THREE.MathUtils.lerp(tram.x, chaseX, caughtUp) * (1 - bank);
+    const lateral = dt > 0 ? (x - bird.position.x) / dt : 0;
+    const climb = (tramGullHeight(age + .02) - tramGullHeight(age - .02)) / .04;
+    const forward = Math.max(10, (tramGullDistance(age - .02) - tramGullDistance(age + .02)) / .04);
+    bird.position.set(x, tramGullHeight(age), tramGullDistance(age));
+    bird.rotation.set(
+      -Math.atan2(climb, Math.hypot(forward, lateral)) * .7,
+      Math.atan2(lateral, -forward),
+      Math.atan2(lateral, forward) * .9,
+      'YXZ',
+    );
+    flapWings(tramCue.wings, Math.sin(age * 15) * .44);
+    lastCueAge = age;
+  }
+
   const flight = createGullFlight({ ...callbacks,
     runnerGullCount: RUNNER_GULL_COUNT,
     canStandAt: (...args) => world.canStandAt(...args),
@@ -82,7 +147,7 @@ export function createSeagulls(scene, world, callbacks = {}) {
         }
         model.bird.rotation.x = THREE.MathUtils.damp(model.bird.rotation.x, -Math.atan2(state.vy, speed || 1) * .6, 10, dt);
         const flap = state.phase === 'dive' ? -.6 : Math.sin(time * (!state.alive ? 15 : 8) + state.id * 2) * .3;
-        for (const pivot of model.wings) pivot.rotation.z = flap * pivot.scale.x;
+        flapWings(model.wings, flap);
         model.shadow.visible = state.hitHeight < 10 && world.canStandAt(state.x, state.z, .1);
         model.shadow.position.set(state.x, .09, state.z);
       } else {
@@ -103,6 +168,8 @@ export function createSeagulls(scene, world, callbacks = {}) {
     birds: flight.birds,
     reset(player, runner, options) {
       time = 0;
+      cueTram = null;
+      tramCue.bird.visible = false;
       flight.reset(player, runner, options);
       for (const { bird, shadow, marker, drop } of models.slice(flight.birds.length)) {
         bird.visible = shadow.visible = marker.visible = drop.visible = false;
@@ -112,6 +179,7 @@ export function createSeagulls(scene, world, callbacks = {}) {
     },
     clear() { root.visible = false; },
     update(dt, player, options) { time += dt; flight.update(dt, player, options); render(dt); },
+    updateTramWarning,
     repel: flight.repel,
     dispose() { disposeObject(root); },
   };

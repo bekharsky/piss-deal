@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createTouchControls } from '../touch-controls.js';
+import { createTouchControls } from '../src/input/touch-controls.js';
 
 class Element extends EventTarget {
   hidden = false;

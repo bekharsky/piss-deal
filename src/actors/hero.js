@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { createSpeedSkates } from './models/speed-skate.js';
-import { paintFigure } from './world/painted-material.js';
+import { createSpeedSkates } from '../models/speed-skate.js';
+import { paintFigure } from '../world/painted-material.js';
 
 // The prepared GLB is 1.5 units tall: +Z is forward, X separates the legs,
 // and Y is up. Its original UVs and colour material stay on the skinned mesh.

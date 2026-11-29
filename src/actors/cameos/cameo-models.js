@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createSceneryModel } from '../maps/scenery-model.js';
+import { createSceneryModel } from '../../maps/scenery-model.js';
 import { animateCameoHead, createCameoHead, createCameoNeck } from './cameo-caricatures.js';
 
 import { CAMEO_LOOKS as LOOKS, STUMBLE_DURATION } from './cameo-roster.js';

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bindShareButtons } from '../share.js';
+import { bindShareButtons } from '../src/ui/share.js';
 
 const gameUrl = 'https://bekharsky.github.io/piss-deal/';
 

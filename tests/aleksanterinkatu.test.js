@@ -9,18 +9,19 @@ registerHooks({ resolve(specifier, context, next) {
 } });
 globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {} }) }) };
 const THREE = await import('three');
-const { aleksanterinkatuMap, ALEKSI_LENGTH, ALEKSI_CROSSINGS, ALEKSI_LANES, aleksiRoadSpans } = await import('../maps/aleksanterinkatu.js');
-const { ALEKSI_LANDMARKS, WATERFRONT_OPENING, QUAY_OPENING, remainingFacadeSpans } = await import('../maps/aleksi-landmarks.js');
-const { baanaMap } = await import('../maps/baana.js');
-const { senateSquareMap } = await import('../maps/senate-square.js');
-const { maps, mapOrder } = await import('../maps/index.js');
-const { createMapManager } = await import('../world/map-manager.js');
-const { createGameCamera } = await import('../world/game-camera.js');
-const { createCampaign, createWaveDirector } = await import('../waves.js');
-const { createMedkits } = await import('../medkits.js');
-const { CAMEO_KINDS, isCameo } = await import('../runner/cameo-roster.js');
-const { createRunnerRun, roadworkBlocksMedkit, RUNNER_FOG_LIMIT, RUNNER_OBSTACLE_LEAD, TRAFFIC_CAPACITY, TRAM_LANES, trafficProfile } = await import('../runner/course.js');
-const { placeRunnerMedkits } = await import('../runner/session.js');
+const { aleksanterinkatuMap, ALEKSI_LENGTH, ALEKSI_CROSSINGS, ALEKSI_LANES, aleksiRoadSpans } = await import('../src/maps/aleksanterinkatu.js');
+const { ALEKSI_LANDMARKS, WATERFRONT_OPENING, QUAY_OPENING, remainingFacadeSpans } = await import('../src/maps/aleksi-landmarks.js');
+const { baanaMap } = await import('../src/maps/baana.js');
+const { senateSquareMap } = await import('../src/maps/senate-square.js');
+const { maps, mapOrder } = await import('../src/maps/index.js');
+const { createMapManager } = await import('../src/world/map-manager.js');
+const { TRAM_CAR_OFFSET, TRAM_CAR_HALF_LENGTH } = await import('../src/runner/tram-route.js');
+const { createGameCamera } = await import('../src/world/game-camera.js');
+const { createCampaign, createWaveDirector } = await import('../src/campaign/waves.js');
+const { createMedkits } = await import('../src/combat/medkits.js');
+const { CAMEO_KINDS, isCameo } = await import('../src/actors/cameos/cameo-roster.js');
+const { createRunnerRun, roadworkBlocksMedkit, RUNNER_FOG_LIMIT, RUNNER_OBSTACLE_LEAD, TRAFFIC_CAPACITY, TRAM_LANES, trafficProfile } = await import('../src/runner/course.js');
+const { placeRunnerMedkits } = await import('../src/runner/session.js');
 const seeded = seed => () => ((seed = seed * 16807 % 2147483647) - 1) / 2147483646;
 
 test('Aleksanterinkatu replaces Esplanadi between Central Station and Senate Square, retaining old preview links', () => {
@@ -146,33 +147,34 @@ test('the rear tram gives two seconds of warning and leaves the center lane clea
   }
 });
 
-test('rear tram glow follows the occupied rail and fades out when its tram clears or crashes', () => {
-  const map = aleksanterinkatuMap.create();
-  try {
-    const glow = map.root.getObjectByName('Rear tram track glow');
-    const rear = { id: 1, kind: 'tram', color: 'tram', rear: true, lane: 2, x: 2.2, progress: 271, z: 29, speed: -20 };
-    const state = { elapsed: 1, distance: 300, traffic: [rear], crossings: [] };
-    map.updateRunner(state);
-    assert.equal(glow.visible, true);
-    assert.equal(glow.position.x, rear.x);
-    assert.ok(glow.position.z > 0);
-    const startingIntensity = glow.material.uniforms.intensity.value;
-    Object.assign(rear, { lane: 0, x: -2.2, z: 10, progress: 290 });
-    map.updateRunner(state);
-    assert.equal(glow.position.x, rear.x);
-    assert.ok(glow.position.z > 0);
-    assert.ok(glow.material.uniforms.intensity.value > startingIntensity);
-    rear.hit = true;
-    map.updateRunner(state);
-    assert.equal(glow.visible, false);
-    rear.hit = false;
-    rear.passed = true;
-    map.updateRunner(state);
-    assert.equal(glow.visible, false);
-    map.reset();
-    assert.equal(glow.visible, false);
-  } finally {
-    map.dispose();
+test('a reaction after the rear tram nose enters the frame leaves time to dodge', () => {
+  for (const [width, height, touch] of [[1440, 900, false], [844, 390, true]]) for (const throttle of [-1, 1]) {
+    const run = createRunnerRun({ ...aleksanterinkatuMap.runner, random: seeded(42) });
+    run.setThrottle(throttle);
+    const rig = createGameCamera();
+    rig.resize(width, height, touch);
+    const { state } = run;
+    const nose = new THREE.Vector3();
+    let revealedAt = Infinity, dodged = false;
+    while (!state.finished) {
+      const rear = state.traffic.find(agent => agent.rear && !agent.passed);
+      if (rear) {
+        if (revealedAt === Infinity) {
+          rig.frameRunner(run.pace, 0, true, true);
+          nose.set(rear.x, 2.36, rear.z - TRAM_CAR_OFFSET - TRAM_CAR_HALF_LENGTH).project(rig.camera);
+          if (Math.abs(nose.x) < 1 && Math.abs(nose.y) < .95 && Math.abs(nose.z) < 1) {
+            revealedAt = state.elapsed;
+            const remaining = (rear.z - trafficProfile('tram').depth) / (-rear.speed - state.speed);
+            assert.ok(remaining >= .4 && remaining < .9, `Nose gives ${remaining} seconds`);
+          }
+        }
+        dodged ||= state.elapsed >= revealedAt + .24;
+        run.dodge((dodged ? 1 : rear.lane) - state.lane);
+      } else steer(run);
+      const result = run.update(1 / 60);
+      assert.equal(result.crash, null);
+    }
+    assert.ok(dodged);
   }
 });
 

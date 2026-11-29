@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { SKATE_SPEED_MULTIPLIER } from '../arena-boosts.js';
-import { movePlayer } from '../movement.js';
+import { SKATE_SPEED_MULTIPLIER } from '../src/arena/arena-boosts.js';
+import { movePlayer } from '../src/input/movement.js';
 
 function setup({ heading = 0, codes = [], touch = { x: 0, z: 0 }, firing = false } = {}) {
   const player = { x: 0, z: 0, heading, turnSpeed: 0, moveSpeed: 0, speed: 3.6, radius: .5, runTime: 0, root: { rotation: {} } };

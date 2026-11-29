@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { animateHero } from '../hero.js';
-import { smoothTouchHeading } from '../movement.js';
+import { animateHero } from '../actors/hero.js';
+import { smoothTouchHeading } from '../input/movement.js';
 import { createRunnerRun, roadworkBlocksMedkit, trafficProfile } from './course.js';
 import { createLaneSteering, runnerThrottle } from './runner-input.js';
 
@@ -56,6 +56,7 @@ export function createRunnerSession({
     lastPresented = run.state.elapsed;
     lastHitStop = run.state.hitStop;
     world.updateRunner(run.state, cameraRig.camera?.position);
+    if (course?.rearTramChance) seagulls.updateTramWarning(run.state.elapsed, run.state.traffic.find(agent => agent.rear), run.state.x);
     // Update the reward and HUD after simulation and spray, once per frame.
     onProgress(run.state.distance / run.length, run.state.traffic);
   }

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { enemyHealth } from './waves.js';
+import { enemyHealth } from '../campaign/waves.js';
 import { createGooseModel, gooseRig, animateGoose } from './goose.js';
-import { paintFigure } from './world/painted-material.js';
+import { paintFigure } from '../world/painted-material.js';
 
 let template;
 

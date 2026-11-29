@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createJoulupukki } from './models/joulupukki.js';
+import { createJoulupukki } from '../models/joulupukki.js';
 
 const { lerp, smoothstep } = THREE.MathUtils;
 const LAUNCH_TIME = 1.8;

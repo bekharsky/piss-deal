@@ -9,10 +9,10 @@ registerHooks({ resolve(specifier, context, nextResolve) {
 } });
 const THREE = await import('three');
 const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-const { loadEnemyModels, createEnemy, animateEnemy, disposeEnemy } = await import('../enemies.js');
-const { animateGoose, createGooseModel, gooseRig } = await import('../goose.js');
-const { createLiquidStream } = await import('../liquid.js');
-const { ENEMY_HEALTH } = await import('../waves.js');
+const { loadEnemyModels, createEnemy, animateEnemy, disposeEnemy } = await import('../src/actors/enemies.js');
+const { animateGoose, createGooseModel, gooseRig } = await import('../src/actors/goose.js');
+const { createLiquidStream } = await import('../src/combat/liquid.js');
+const { ENEMY_HEALTH } = await import('../src/campaign/waves.js');
 
 test('goose wings fold flat along the flanks and open with the barred faces up', () => {
   const model = createGooseModel();

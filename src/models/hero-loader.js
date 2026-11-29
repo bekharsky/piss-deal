@@ -1,6 +1,6 @@
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const MODEL_URL = new URL('../assets/bad-bad-boy.glb', import.meta.url);
+const MODEL_URL = new URL('../../assets/bad-bad-boy.glb', import.meta.url);
 
 export async function loadHero(onStatus) {
   const url = MODEL_URL;

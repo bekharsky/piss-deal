@@ -1,4 +1,4 @@
-const artwork = new URL('./art/senate-square.png', import.meta.url);
+const artwork = new URL('../../art/senate-square.png', import.meta.url);
 let background;
 
 function loadArtwork() {

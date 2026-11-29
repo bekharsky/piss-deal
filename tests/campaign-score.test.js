@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { calculateDistrictScore, districtPaceSeconds } from '../campaign-score.js';
+import { calculateDistrictScore, districtPaceSeconds } from '../src/campaign/campaign-score.js';
 
 const harbor = (seconds, defeated = 0, healthLost = 0) => calculateDistrictScore({
   paceSeconds: districtPaceSeconds({ id: 'harbor' }), seconds, defeated, healthLost, completed: true,

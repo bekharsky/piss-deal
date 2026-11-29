@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFrameClock } from '../world/frame-clock.js';
+import { createFrameClock } from '../src/world/frame-clock.js';
 
 test('simulation time and movement agree at 10, 30, 60 and 120 FPS', () => {
   for (const fps of [10, 30, 60, 120]) {

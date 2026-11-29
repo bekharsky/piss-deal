@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { registerHooks } from 'node:module';
-import { createMapTransition } from '../world/map-transition.js';
+import { createMapTransition } from '../src/world/map-transition.js';
 
 registerHooks({ resolve(specifier, context, next) {
   if (specifier === 'three') specifier = new URL('../vendor/three-0.180.0/build/three.module.min.js', import.meta.url).href;
   return next(specifier, context);
 } });
 const THREE = await import('three');
-const { createTransitionRenderer, transitionFrame } = await import('../world/transition-renderer.js');
+const { createTransitionRenderer, transitionFrame } = await import('../src/world/transition-renderer.js');
 
 test('a transition freezes the outgoing map until full cover and commits exactly once', () => {
   const calls = [], plan = { mapId: 'baana', number: 4 };

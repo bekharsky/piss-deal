@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createMouseAim } from '../mouse-aim.js';
+import { createMouseAim } from '../src/input/mouse-aim.js';
 
 function setup(options) {
   globalThis.window = new EventTarget();

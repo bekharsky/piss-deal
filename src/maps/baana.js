@@ -4,7 +4,7 @@ import { addTree } from './vegetation.js';
 import { createSceneryModel } from './scenery-model.js';
 import { createRunnerTraffic, createRunnerFinish } from '../runner/track-renderer.js';
 import { BAANA_LENGTH } from '../runner/course.js';
-import { CAMEO_KINDS } from '../runner/cameo-roster.js';
+import { CAMEO_KINDS } from '../actors/cameos/cameo-roster.js';
 import { registerBuilding } from '../world/building-visibility.js';
 import { addChristmasDecorations } from './christmas-decor.js';
 

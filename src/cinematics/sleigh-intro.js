@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { harborMap } from './maps/harbor.js';
-import { senateSquareMap } from './maps/senate-square.js';
-import { createJoulupukki } from './models/joulupukki.js';
-import { createSceneryModel } from './maps/scenery-model.js';
-import { createBurstEffects } from './burst-effects.js';
-import { disposeObject } from './world/dispose.js';
+import { harborMap } from '../maps/harbor.js';
+import { senateSquareMap } from '../maps/senate-square.js';
+import { createJoulupukki } from '../models/joulupukki.js';
+import { createSceneryModel } from '../maps/scenery-model.js';
+import { createBurstEffects } from '../combat/burst-effects.js';
+import { disposeObject } from '../world/dispose.js';
 
 const { lerp, smoothstep } = THREE.MathUtils;
 const APPROACH = 2.25, IMPACT = 4.18, BREAK = 4.8;

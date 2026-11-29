@@ -7,7 +7,7 @@ registerHooks({ resolve(specifier, context, next) {
   return next(specifier, context);
 } });
 const THREE = await import('three');
-const { prepareScene } = await import('../world/render-preparation.js');
+const { prepareScene } = await import('../src/world/render-preparation.js');
 
 function fixture(compile = async () => {}) {
   const scene = new THREE.Scene(), camera = new THREE.Camera();

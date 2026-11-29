@@ -9,14 +9,14 @@ registerHooks({ resolve(specifier, context, next) {
 } });
 globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, strokeRect() {}, fillText() {}, measureText: text => ({ width: text.length * 24 }) }) }) };
 const THREE = await import('three');
-const { createArenaCameos } = await import('../arena-cameos.js');
-const { CAMEO_KINDS } = await import('../runner/cameo-roster.js');
-const { createNavigation } = await import('../world/navigation.js');
-const { createMapManager } = await import('../world/map-manager.js');
-const { maps } = await import('../maps/index.js');
-const { createLiquidStream } = await import('../liquid.js');
-const { createCampaign, createWaveDirector } = await import('../waves.js');
-const { createGameCamera } = await import('../world/game-camera.js');
+const { createArenaCameos } = await import('../src/arena/arena-cameos.js');
+const { CAMEO_KINDS } = await import('../src/actors/cameos/cameo-roster.js');
+const { createNavigation } = await import('../src/world/navigation.js');
+const { createMapManager } = await import('../src/world/map-manager.js');
+const { maps } = await import('../src/maps/index.js');
+const { createLiquidStream } = await import('../src/combat/liquid.js');
+const { createCampaign, createWaveDirector } = await import('../src/campaign/waves.js');
+const { createGameCamera } = await import('../src/world/game-camera.js');
 
 function fixture({ start = true } = {}) {
   const scene = new THREE.Scene(), player = { x: 0, z: 2, hp: 5, radius: .7 };

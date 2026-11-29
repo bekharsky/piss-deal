@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createRunnerRun, trafficProfile, TRAFFIC_CAPACITY, TRAM_LANES, RUNNER_BRAKE, RUNNER_BOOST } from '../runner/course.js';
+import { createRunnerRun, trafficProfile, TRAFFIC_CAPACITY, TRAM_LANES, RUNNER_BRAKE, RUNNER_BOOST } from '../src/runner/course.js';
 
 const seeded = seed => () => ((seed = seed * 16807 % 2147483647) - 1) / 2147483646;
 const tracks = [
