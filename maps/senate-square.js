@@ -183,13 +183,14 @@ function buildSenateSquare(root) {
 
   const monument = createAlexanderMonument(); addBuilding(monument);
   obstacle(0, -4.5, 3.7, 3.7, 5);
+  const monumentGifts = [];
   for (const x of [-2.9, 2.9]) for (const z of [-7.4, -1.6]) {
     street.box('#92998c', x, .17, z, 1.8, .34, 1.8);
-    street.box('#5c714c', x, .36, z, 1.65, .15, 1.65);
-    for (let n = 0; n < 9; n++) {
-      street.geometry(n % 2 ? '#c8966d' : '#ba665e', new THREE.IcosahedronGeometry(.12, 0).translate(x + (n % 3 - 1) * .42, .52, z + (Math.floor(n / 3) - 1) * .42));
-    }
-    obstacle(x, z, 1.85, 1.85, .55);
+    monumentGifts.push(
+      { x: x - .34, y: .34, z: z - .15, scale: .72, rotationY: .19 },
+      { x: x + .43, y: .34, z: z + .25, scale: .48, rotationY: -.25 },
+    );
+    obstacle(x, z, 1.8, 1.8, .34);
   }
   const market = createSceneryModel('Senate Square market rows');
   const crates = ['#dfa45c', '#bc614c', '#7e9a57'];
@@ -287,7 +288,8 @@ function buildSenateSquare(root) {
         { x: 21, z: 2.5, scale: .82, rotationY: Math.PI / 2 },
       ],
       sleighs: [{ x: -20.7, z: 7.9, scale: .99, rotationY: Math.PI / 2 }],
-      gifts: [{ x: -21.8, z: 8.1, scale: .68, rotationY: .35 }, { x: 22.45, z: -9.2, scale: .61 }, { x: 20.65, z: -9.72, scale: .53 }],
+      gifts: [...monumentGifts, { x: -21.8, z: 8.1, scale: .68, rotationY: .35 },
+        { x: 22.45, z: -9.2, scale: .61 }, { x: 20.65, z: -9.72, scale: .53 }],
     },
     strands: [
       ...[-14, -9, -2, 8, 19.5].map(z => ({
