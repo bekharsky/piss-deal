@@ -283,15 +283,17 @@ function buildSenateSquare(root) {
     wreaths: [-22, 22].flatMap(x => [-14, -6, 4, 19.5].map(z => ({ x, y: 3.3, z }))),
     groundFigures: {
       cones: [[-29, 13.5, .91], [27.5, 12, .83], [-7.3, 3.8, .77], [12, 3, .82],
-        [-8.5, -12.8, .96], [7, -11.5, .92]].map(([x, z, scale]) => ({ x, z, scale })),
-      trees: [{ x: -12.5, z: -5.8, scale: .72 }, { x: 10, z: -3.8, scale: .82 }],
+        [-8.5, -12.8, .96], [7, -11.5, .92], [-25, 18.5, .83], [14, 18.5, .85], [5, 11, .81]]
+        .map(([x, z, scale]) => ({ x, z, scale })),
+      trees: [{ x: -12.5, z: -5.8, scale: .72 }, { x: 10, z: -3.8, scale: .82 }, { x: -13.4, z: 18.9, scale: .76 }],
       deer: [
         { x: -9, z: 1, scale: .93, rotationY: Math.PI / 2 }, { x: 5.8, z: 8.3, scale: .86, rotationY: Math.PI / 2 },
-        { x: 9, z: 6.5, scale: .82, rotationY: Math.PI / 2 },
+        { x: 9, z: 6.5, scale: .82, rotationY: Math.PI / 2 }, { x: 26.8, z: 18.4, scale: .74 },
       ],
       sleighs: [{ x: -12.8, z: 6.1, scale: .99, rotationY: Math.PI / 2 }],
       gifts: [...monumentGifts, { x: -11.9, z: -3, scale: .68, rotationY: .35 },
-        { x: 12.8, z: -5.2, scale: .61, rotationY: .37 }, { x: 8, z: -6, scale: .53 }],
+        { x: 12.8, z: -5.2, scale: .61, rotationY: .37 }, { x: 8, z: -6, scale: .53 },
+        { x: -4.3, z: 10.8, scale: .67 }, { x: 11.5, z: 10.5, scale: .68 }, { x: -5.3, z: 18.5, scale: .68 }],
     },
     strands: [
       ...[-14, -9, -2, 8, 19.5].map(z => ({

@@ -39,32 +39,6 @@ button { font: inherit; }
 .cameo-speech span { display: block; }
 .cameo-speech[hidden] { display: none; }
 .cameo-speech::after { content: ''; position: absolute; left: clamp(7px, calc(50% + var(--speech-tail-x, 0px)), calc(100% - 7px)); top: 100%; transform: translateX(-50%); border: 5px solid transparent; border-top-color: var(--speech-background); }
-.hero-hud { position: absolute; left: 0; top: 0; width: 64px; height: 7px; pointer-events: none; }
-.encounter-hint { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 4px; padding: 5px 9px; border-radius: 6px; background: #121622ed; color: var(--gold); font: 700 13px/1.3 Inter, sans-serif; white-space: nowrap; }
-.mouse-hint-icon { display: block; width: 24px; height: 34px; fill: none; stroke: #fff2d6; stroke-width: 1.6; stroke-linejoin: round; }
-.touch-hint-icon { display: none; width: 24px; height: 34px; fill: none; stroke: #fff2d6; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.encounter-hint:not([data-button]) .mouse-hint-icon { display: none; }
-.encounter-hint[data-button] { padding: 5px 7px; border-radius: 9px; }
-.encounter-hint[data-button] .encounter-hint-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.encounter-hint[data-button="left"] .mouse-hint-left, .encounter-hint[data-button="right"] .mouse-hint-right { fill: var(--gold); }
-.encounter-hint[data-touch-action] { padding: 5px 7px; border-radius: 9px; }
-.encounter-hint[data-touch-action] .touch-hint-icon { display: block; }
-.encounter-hint[data-touch-action] .encounter-hint-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.touch-hint-tap, .touch-hint-swipe { display: none; }
-.encounter-hint[data-touch-action="tap"] .touch-hint-tap,
-.encounter-hint[data-touch-action="swipe"] .touch-hint-swipe { display: block; }
-.touch-tap-point { fill: var(--gold); }
-@keyframes encounter-hint-blink {
-  from { opacity: 1; }
-  50%, to { opacity: 0; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .encounter-hint:not([data-button]):not([data-touch-action]),
-  .encounter-hint[data-button="left"] .mouse-hint-left,
-  .encounter-hint[data-button="right"] .mouse-hint-right,
-  .encounter-hint[data-touch-action] .touch-hint-icon { animation: encounter-hint-blink 500ms step-end 8 forwards; }
-}
-
 .hud { position: absolute; z-index: 2; top: 0; left: 0; right: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 10px clamp(16px, 4vw, 54px) 0; pointer-events: none; }
 .sleigh-hud { grid-column: 1; grid-row: 1; width: clamp(62px, 7vw, 76px); filter: drop-shadow(0 1px 2px #131620b0); }
 .sleigh-hud svg { display: block; width: 100%; overflow: visible; }
@@ -145,9 +119,6 @@ h1, h2 { margin: 14px 0 12px; color: var(--ink); font: 800 clamp(38px, 6vw, 58px
 .leaderboard-result-card h2 { font-size: clamp(34px, 7vw, 48px); }
 @keyframes victory-arrive { from { opacity: 0; transform: translateY(16px) scale(.95); } to { opacity: 1; transform: none; } }
 .runner-mode .end-card h2 { font-size: clamp(28px, 4.5vw, 48px); line-height: 1; }
-.toast { position: absolute; z-index: 3; top: 82px; left: 50%; transform: translate(-50%, -10px); padding: 9px 15px; border: 1px solid #ffffff20; border-radius: 999px; color: var(--gold); background: #181925df; font: 700 12px/1.2 Inter, sans-serif; letter-spacing: .02em; opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; }
-.toast.visible { transform: translate(-50%, 0); opacity: 1; }
-.map-changing .encounter-hint, .game-shell:has(#pause-dialog[open]) .encounter-hint { visibility: hidden; }
 .mobile-controls { display: none; }
 .runner-start-hint { display: none; }
 .runner-mode .runner-start-hint { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 20px; color: var(--muted); font-size: 11px; letter-spacing: .08em; }
@@ -292,10 +263,10 @@ h1, h2 { margin: 14px 0 12px; color: var(--ink); font: 800 clamp(38px, 6vw, 58px
 }
 
 /* The GPU transition owns the scene while gameplay controls stay hidden. */
-.map-changing .hud, .map-changing .hero-hud, .map-changing .mobile-controls, .map-changing .toast { opacity: 0; pointer-events: none; }
+.map-changing .hud, .map-changing .mobile-controls { opacity: 0; pointer-events: none; }
 .map-changing .mobile-controls { visibility: hidden; }
 
-.intro-playing .hud, .intro-playing .hero-hud, .intro-playing .mobile-controls { visibility: hidden; }
+.intro-playing .hud, .intro-playing .mobile-controls { visibility: hidden; }
 .sleigh-intro { position: absolute; z-index: 4; inset: 0; isolation: isolate; }
 .intro-shade { position: absolute; z-index: -1; inset: 0; background: #080f21; opacity: var(--intro-shade, 1); pointer-events: none; }
 .intro-skip { position: absolute; right: max(24px, env(safe-area-inset-right)); bottom: max(20px, calc(env(safe-area-inset-bottom) + 7px)); min-height: 44px; padding: 0 13px; border: 1px solid #e5d4ac66; border-radius: 4px; color: #fff2d3; background: #0e1829da; font: 700 12px/1.25 Inter, sans-serif; letter-spacing: .02em; cursor: pointer; }
@@ -303,7 +274,7 @@ h1, h2 { margin: 14px 0 12px; color: var(--ink); font: 800 clamp(38px, 6vw, 58px
 .intro-skip:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 
 .game-shell.sleigh-assembling { background: radial-gradient(ellipse at 50% 48%, #31434f 0%, #15242f 38%, #0a111b 74%); }
-.sleigh-assembling .hud, .sleigh-assembling .hero-hud, .sleigh-assembling .mobile-controls, .sleigh-assembling .toast { visibility: hidden; }
+.sleigh-assembling .hud, .sleigh-assembling .mobile-controls { visibility: hidden; }
 .sleigh-assembly { position: absolute; z-index: 3; inset: 0; color: #fff0d5; text-align: center; pointer-events: none; }
 .sleigh-assembly::before { content: ''; position: absolute; inset: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); border: 1px solid #edc59042; border-radius: 13px; box-shadow: inset 0 0 42px #0a101a44; }
 .assembly-heading { position: absolute; top: max(9%, calc(env(safe-area-inset-top) + 24px)); left: 0; right: 0; padding: 0 20px; }

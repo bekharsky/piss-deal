@@ -60,6 +60,30 @@ test('Amos Rex courtyard has open combat lanes, solid landmarks and visible peri
   map.dispose();
 });
 
+test('both hidden Lasipalatsi passages connect the courtyard to the tram street', () => {
+  const map = kamppiSquareMap.create();
+  try {
+    const building = map.root.getObjectByName('Lasipalatsi');
+    map.root.updateMatrixWorld(true);
+    const direction = new THREE.Vector3(0, 0, 1);
+    for (const x of [-21, 21]) {
+      const start = { x, z: 46 }, exit = { x, z: 59 };
+      const hero = { ...start };
+      map.move(hero, 0, exit.z - start.z, .736);
+      assert.deepEqual(hero, exit);
+      map.move(hero, 0, start.z - exit.z, .736);
+      assert.deepEqual(hero, start);
+      assert.ok(!map.lineClear(Math.sign(x) * 17, start.z, Math.sign(x) * 17, exit.z, .736));
+      assert.ok(map.lineClear3D({ ...start, y: 3.45 }, { ...exit, y: 3.45 }));
+      assert.ok(!map.lineClear3D({ ...start, y: 3.85 }, { ...exit, y: 3.85 }), 'The lintel blocks spray above the opening');
+      const through = height => new THREE.Raycaster(new THREE.Vector3(x, height, start.z), direction, 0, 13)
+        .intersectObject(building, true);
+      assert.equal(through(3.45).length, 0, 'The model itself has a clear opening');
+      assert.ok(through(3.85).length > 0, 'The model retains its lintel');
+    }
+  } finally { map.dispose(); }
+});
+
 test('the chapel is left of the mall and Kasarmi, Lasipalatsi and tram form successive districts', () => {
   const map = kamppiSquareMap.create();
   const centre = name => new THREE.Box3().setFromObject(map.root.getObjectByName(name)).getCenter(new THREE.Vector3());

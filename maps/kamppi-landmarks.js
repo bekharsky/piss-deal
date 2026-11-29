@@ -169,34 +169,59 @@ export function createKasarmi() {
   return group;
 }
 
+export const LASIPALATSI_PASSAGES = [-21, 21].map(x => ({
+  x, left: x - 2.3, right: x + 2.3, height: 3.65,
+}));
+
+export function lasipalatsiWallSpans(halfWidth, passages) {
+  return [...passages.map(passage => passage.left), halfWidth].map((end, i) =>
+    [passages[i - 1]?.right ?? -halfWidth, end]);
+}
+
 export function createLasipalatsi() {
   // Separate wings have their own fade bounds; the open courtyard stays visible.
-  function wing(name, x, z, width, depth, height, turn = 0) {
+  function wing(name, x, z, width, depth, height, turn = 0, passages = []) {
     const model = createSceneryModel(name), { box } = model;
-    box('#e8e7d4', 0, height / 2, 0, width, height, depth);
-    box('#b6bdb1', 0, .17, 0, width + .08, .34, depth + .08);
+    const solidSpans = lasipalatsiWallSpans(width / 2, passages);
+    for (const [start, end] of solidSpans) {
+      const middle = (start + end) / 2, span = end - start;
+      box('#e8e7d4', middle, height / 2, 0, span, height, depth);
+      box('#b6bdb1', middle, .17, 0, span, .34, depth + .08);
+    }
+    for (const passage of passages) {
+      const { left, right } = passage, openingWidth = right - left;
+      box('#e8e7d4', passage.x, (height + passage.height) / 2, 0, openingWidth, height - passage.height, depth);
+      box('#acaea0', passage.x, passage.height + .025, 0, openingWidth, .05, depth);
+      for (const edge of [left, right]) {
+        box('#b3b6a9', edge + (edge === left ? -.035 : .035), passage.height / 2, 0, .07, passage.height, depth);
+      }
+    }
     box('#f0eedb', 0, height + .05, 0, width + .3, .16, depth + .3);
     box('#a5b2a6', 0, height + .17, 0, width + .1, .1, depth + .1);
     for (const side of [-1, 1]) {
-      box('#a5b6b1', 0, 2.8, side * (depth / 2 + .07), width - .8, .97, .1);
-      box('#eee9d1', 0, 3.36, side * (depth / 2 + .13), width - .3, .15, .2);
-      box('#e4ddc3', 0, 2.26, side * (depth / 2 + .13), width - .3, .12, .2);
+      for (const [start, end] of solidSpans) {
+        const middle = (start + end) / 2, span = end - start;
+        box('#a5b6b1', middle, 2.8, side * (depth / 2 + .07), span - .8, .97, .1);
+        box('#eee9d1', middle, 3.36, side * (depth / 2 + .13), span - .3, .15, .2);
+        box('#e4ddc3', middle, 2.26, side * (depth / 2 + .13), span - .3, .12, .2);
+        // Orange sun blinds distinguish the low functionalist building.
+        box('#c27747', middle, 2.02, side * (depth / 2 + .55), span - .6, .1, 1.1);
+        box('#ddcba4', middle, 1.94, side * (depth / 2 + 1.05), span - .6, .2, .07);
+      }
       for (let px = -width / 2 + 1; px < width / 2; px += 1.5) {
+        if (passages.some(({ left, right }) => px + .76 > left && px - .7 < right)) continue;
         box('#567d7b', px, 2.8, side * (depth / 2 + .14), 1.37, .75, .04);
         box('#526f70', px, 1.03, side * (depth / 2 + .1), 1.25, 1.65, .08);
         box('#d5d5be', px + .71, 1.05, side * (depth / 2 + .15), .1, 2.1, .14);
         box('#d5d5be', px + .71, 2.81, side * (depth / 2 + .18), .07, .94, .08);
       }
-      // Orange sun blinds distinguish the low functionalist building.
-      box('#c27747', 0, 2.02, side * (depth / 2 + .55), width - .6, .1, 1.1);
-      box('#ddcba4', 0, 1.94, side * (depth / 2 + 1.05), width - .6, .2, .07);
     }
     const group = model.finish({ vertexColors: true });
     group.position.set(x, 0, z); group.rotation.y = turn;
     return group;
   }
   return [
-    wing('Lasipalatsi', 0, 52, 60, 7, 4.1),
+    wing('Lasipalatsi', 0, 52, 60, 7, 4.1, 0, LASIPALATSI_PASSAGES),
     wing('Lasipalatsi cinema wing', -27, 41.5, 20, 6, 5.2, Math.PI / 2),
     wing('Lasipalatsi cafe wing', 27, 41.5, 20, 6, 4.1, Math.PI / 2),
   ];

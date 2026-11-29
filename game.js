@@ -37,7 +37,6 @@ import { createRunnerFinishReward } from './runner/finish-reward.js';
 import { CAMEO_KINDS, isCameo } from './runner/cameo-roster.js';
 import { createSeagulls } from './seagulls.js';
 import { aimingUp, createSprayAim } from './spray-aim.js';
-import { createSprayTutorial } from './spray-tutorial.js';
 import { createLeaderboard } from './leaderboard.js';
 import { createVictoryFlight } from './victory-flight.js';
 import { calculateDistrictScore, districtPaceSeconds } from './campaign-score.js';
@@ -76,12 +75,10 @@ const leaderboard = createLeaderboard({
   submitStatus: document.querySelector('#score-submit-status'),
   retryButton: document.querySelector('#retry-score'),
 });
-const heroHud = document.querySelector('#hero-hud');
 const boostHud = ['battery', 'skates'].map(kind => {
   const icon = document.querySelector(`#${kind}-boost`);
   return { icon, ring: icon.querySelector('.boost-time'), percent: 0 };
 });
-const heroHeadPosition = new THREE.Vector3();
 const scoreLabel = document.querySelector('#score');
 const levelDial = document.querySelector('#level-dial');
 const levelProgressArc = document.querySelector('#level-progress-arc');
@@ -134,9 +131,6 @@ function prepareCameoSpeech(width) {
     }));
   }
 }
-const toast = document.querySelector('#toast');
-const encounterHint = document.querySelector('#encounter-hint');
-const sprayTutorial = createSprayTutorial(encounterHint);
 const sprayButton = document.querySelector('#mobile-fire');
 const sprayZone = document.querySelector('#spray-zone');
 const pauseDialog = document.querySelector('#pause-dialog');
@@ -160,8 +154,6 @@ let reticleCharge = 0;
 const aimGround = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const aimTargetBounds = new THREE.Sphere();
 const aimTargetHit = new THREE.Vector3();
-const enemyPoint = new THREE.Vector3();
-const enemyScreen = new THREE.Vector3();
 const mouseAim = createMouseAim({ canvas, onAim: updateMouseAim, projectAim: projectMouseAim });
 const touchControls = createTouchControls({
   zone: document.querySelector('#joystick-zone'),
@@ -288,7 +280,6 @@ function hitEnemy(enemy, direction, impact) {
       bankedScore += 500;
       updateScore();
       dusterExplosion.burst(enemy.x, .55, enemy.z);
-      showToast('DUSTER DESTROYED +500');
       blip(105, .28);
     }
     return;
@@ -532,7 +523,6 @@ function syncLevelUI() {
   const runner = isRunner();
   for (const { entry } of cameoSpeeches.values()) entry.bubble.hidden = true;
   cameoSpeeches.clear();
-  toast.hidden = runner;
   gameShell.classList.toggle('runner-mode', runner);
   document.querySelector('#joystick-zone').setAttribute('aria-label', runner ? 'Left/right to dodge; up to accelerate, down to brake' : 'Drag to move');
 }
@@ -632,9 +622,9 @@ function makeEnemy(point, { guard = false, berserk = false, arrival = null } = {
   enemy.home = point;
   enemy.guardPost = guard;
   const pressure = Math.max(0, arenaStrength - 1);
-  enemy.interestGrace = (berserk ? 14 : 7) + pressure * 1.25;
-  enemy.leash = (berserk ? 34 : guard ? 17 : 22) + pressure * 2;
-  enemy.aggression = 1 + pressure * .09;
+  enemy.interestGrace = (berserk ? 14 : guard ? 9 : 7) + pressure * 1.25;
+  enemy.leash = (berserk ? 34 : guard ? 23 : 22) + pressure * 2;
+  enemy.aggression = (guard ? 1.18 : 1) + pressure * .09;
   enemy.berserk = berserk;
   enemy.interest = 0;
   enemy.age = 0;
@@ -732,7 +722,6 @@ function collectSleighPart() {
   updateSleighProgress();
   updateScore();
   setLevelProgress(1);
-  sprayTutorial.reset();
   sleighAssembly.start(levelIndex, reducedMotion.matches, award);
   gameShell.classList.add('sleigh-assembling');
   resetInput();
@@ -766,7 +755,6 @@ function enterDistrict({ index }) {
   updateHealth();
   world.reset();
   placePlayerAtSpawn();
-  sprayTutorial.reset(openingHarbor);
   arenaCameos.reset();
   seagulls.reset(player, isRunner(), { arrivalDelay: openingHarbor ? 6 : 0 });
   syncLevelUI();
@@ -841,14 +829,6 @@ function showBite(enemy) {
   outward.normalize();
   contact.addScaledVector(outward, .055 * HERO_SCALE);
   biteEffects.burst(contact, outward, HERO_SCALE);
-}
-
-function showToast(message) {
-  if (isRunner()) return;
-  toast.textContent = message;
-  toast.classList.add('visible');
-  clearTimeout(showToast.timer);
-  showToast.timer = setTimeout(() => toast.classList.remove('visible'), 1000);
 }
 
 function blip(frequency, duration) {
@@ -1023,10 +1003,6 @@ function update(dt) {
   // Each parcel starts at the hands, then follows its own ballistic trajectory.
   seagulls.update(dt, player);
   if (!playing) return;
-  sprayTutorial.update(dt, {
-    touch: usingTouchControls, mouse: mouseAim.enabled, firing, airborne: sprayAimingUp(),
-    gooseVisible: nearbyGooseVisible, gullVisible: nearbyGullVisible,
-  });
   const spray = updateSpray(dt, firing, enemies, player.powerTimer > 0);
   player.tapTimer = Math.max(0, player.tapTimer - dt);
   player.powerTimer = Math.max(0, player.powerTimer - dt);
@@ -1049,17 +1025,6 @@ function update(dt) {
   }
   cameraRig.frameArena(player.x, player.z, dt, { dx: player.x - oldX, dz: player.z - oldZ });
 }
-
-function enemyVisible(enemy) {
-  if (!enemy.alive || enemy.arrival || (enemy.age ?? 1) < .24 || Math.hypot(enemy.x - player.x, enemy.z - player.z) > 24) return false;
-  enemyPoint.set(enemy.x, enemy.hitHeight, enemy.z);
-  enemyScreen.copy(enemyPoint).project(camera);
-  return Math.abs(enemyScreen.x) < 1 && Math.abs(enemyScreen.y) < 1 && Math.abs(enemyScreen.z) < 1
-    && world.lineClear3D(camera.position, enemyPoint, .1);
-}
-
-function nearbyGooseVisible() { return enemies.some(enemyVisible); }
-function nearbyGullVisible() { return seagulls.birds.some(enemyVisible); }
 
 function sprayAimingUp() {
   const upwardTap = player.tapTimer > 0 && player.upwardTap && (player.touchTapHeading === null || !touchControls.input.firing);
@@ -1171,34 +1136,19 @@ function updateBoostHud() {
   }
 }
 
-// Anchors encounter hints above the hero using the current viewport dimensions.
-function updateHeroOverlay() {
-  if (!playing || encounterHint.hidden || gameInterlude()) { heroHud.hidden = true; return; }
-  heroHeadPosition.set(player.x, HERO_HEIGHT + 0.5, player.z).project(camera);
-  const onScreen = heroHeadPosition.z < 1;
-  heroHud.hidden = !onScreen;
-  if (!onScreen) return;
-  const x = (heroHeadPosition.x * 0.5 + 0.5) * viewWidth;
-  const y = (-heroHeadPosition.y * 0.5 + 0.5) * viewHeight;
-  heroHud.style.transform = `translate(${x - 32}px, ${y}px)`;
-}
-
 function collectBoost(kind) {
   if (kind === 'skates') {
     player.skateTimer += SKATE_TIME;
-    showToast('SPEED SKATES!');
     blip(990, .15);
     return;
   }
   player.powerTimer += POWER_TIME;
-  showToast('BATTERY POWER!');
   blip(880, .15);
 }
 
 function collectMedkit(amount) {
   player.hp = Math.min(player.maxHp, player.hp + amount);
   updateHealth();
-  showToast(`HEALTH +${amount}`);
   blip(740, .12);
 }
 
@@ -1336,9 +1286,6 @@ function restartDistrict(index = restartTargetIndex ?? levelIndex) {
 
 function clearArena() {
   resetInput();
-  sprayTutorial.reset();
-  clearTimeout(showToast.timer);
-  toast.classList.remove('visible');
   stream.clear();
   seagulls.clear();
   biteEffects.clear();
@@ -1425,7 +1372,6 @@ function showFinalLeaderboard(title = 'HIGH SCORES') {
 
 function endGame(won = false, { crashed = false } = {}) {
   stopVictoryCelebration();
-  sprayTutorial.reset();
   updateScore();
   playing = false;
   syncMouseAim();
@@ -1481,7 +1427,6 @@ function animate(now) {
   else if (mapTransition.active) {
     transitionRenderer.render(scene, camera, mapTransition.progress, reducedMotion.matches);
   } else renderer.render(scene, camera);
-  updateHeroOverlay();
   updateBoostHud();
   updateCameoSpeech();
   drawMouseReticle();

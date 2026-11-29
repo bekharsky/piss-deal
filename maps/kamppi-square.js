@@ -5,7 +5,7 @@ import { overlaps } from '../world/navigation.js';
 import { addTree } from './vegetation.js';
 import { createSceneryModel } from './scenery-model.js';
 import { createTram } from './tram.js';
-import { createKamppiCentre, createKamppiChapel, createEntrepreneursMonument, createKasarmi, createLasipalatsi, createLasipalatsiClockTower, createAmosRexMound, createKamppiCityBlock } from './kamppi-landmarks.js';
+import { createKamppiCentre, createKamppiChapel, createEntrepreneursMonument, createKasarmi, createLasipalatsi, createLasipalatsiClockTower, createAmosRexMound, createKamppiCityBlock, LASIPALATSI_PASSAGES, lasipalatsiWallSpans } from './kamppi-landmarks.js';
 import { addChristmasDecorations } from './christmas-decor.js';
 
 const TRAM_Z = 61.5;
@@ -109,7 +109,12 @@ function buildKamppi(root) {
   const courtPaving = paving.clone(); courtPaving.repeat.set(12, 7);
   surface('Lasipalatsinaukio', 64, 31, 0, 40, '#929e96', -.012, courtPaving);
   for (const wing of createLasipalatsi()) addBuilding(wing);
-  obstacle(0, 52, 60.3, 7.3, 4.3);
+  for (const [start, end] of lasipalatsiWallSpans(30.15, LASIPALATSI_PASSAGES)) {
+    obstacle((start + end) / 2, 52, end - start, 7.3, 4.3);
+  }
+  for (const { left, right, height } of LASIPALATSI_PASSAGES) {
+    colliders.push({ minX: left, maxX: right, minZ: 48.5, maxZ: 55.5, minY: height, height: 4.3 });
+  }
   obstacle(-27, 41.5, 6.3, 20.3, 5.4); obstacle(27, 41.5, 6.3, 20.3, 4.3);
   const clock = createLasipalatsiClockTower(); addBuilding(clock);
   obstacle(clock.position.x, clock.position.z, 2.3, 2.3, 16.3);
@@ -351,11 +356,17 @@ function buildKamppi(root) {
     colliders,
     wreaths: [-11, 11].flatMap(x => [-15, -8, 0, 6].map(z => ({ x, y: 5.05, z }))),
     groundFigures: {
-      trees: [{ x: -22, z: -3, scale: .62 }],
+      trees: [{ x: -22, z: -3, scale: .62 }, { x: -7, z: 56.9, scale: .77 }, { x: 26, z: 66.3, scale: .75 }],
       cones: [[-25.5, -6, 1.03], [-17.5, -5.6, .82], [-2.9, -18, .83], [13, -1.7, .84],
-        [28, 3.5, .88], [-33, 28, 1.06], [7.7, 39.8, .98], [35, 39.5, .92]]
+        [28, 3.5, .88], [-33, 28, 1.06], [7.7, 39.8, .98], [35, 39.5, .92],
+        [-30, 57.3, .92], [6.5, 57.3, .86], [30, 57.3, .88], [-28, 66.4, .92], [13, 66.4, .9]]
         .map(([x, z, scale]) => ({ x, z, scale })),
-      deer: [{ x: 22, z: -3, scale: .54, rotationY: Math.PI / 2 }],
+      deer: [{ x: 22, z: -3, scale: .54, rotationY: Math.PI / 2 },
+        { x: -13.5, z: 57, scale: .78 }, { x: 13.7, z: 57.1, scale: .8 },
+        { x: -17, z: 66.2, scale: .81 }, { x: 32, z: 66.2, scale: .77 }],
+      gifts: [{ x: -25.5, z: 57, scale: .72 }, { x: 26, z: 57.1, scale: .72 },
+        { x: -9, z: 66.4, scale: .76 }, { x: 5, z: 66.3, scale: .7 }],
+      sleighs: [{ x: 1.2, z: 66.2, scale: .79 }],
     },
     strands: [
       ...[-15, -8, 0, 6].map(z => ({
@@ -367,6 +378,7 @@ function buildKamppi(root) {
         sag: .9, spacing: 1.05, lanternSpacing: 2.6, figureSpacing: 7.5,
       })),
       ...marketLights,
+      { from: [-34, 5.1, 56.7], to: [34, 5.1, 56.7], sag: .45, spacing: 1.1, lanternSpacing: 3, figureSpacing: 9 },
     ],
   });
 

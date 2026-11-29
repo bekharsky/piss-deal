@@ -1,15 +1,17 @@
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
-export const overlaps = (c, x, z, r, y = null) => x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ && (y === null || (y + r > 0 && y - r < c.height));
+export const overlaps = (c, x, z, r, y = null) => x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ
+  && (y === null ? !c.minY : y + r > (c.minY ?? 0) && y - r < c.height);
 
 // Intersect the whole segment with the expanded collider, rather than sampling
 // points along it. Open slabs preserve overlaps(): touching a face is allowed.
 function crosses(c, x, y, z, tx, ty, tz, r) {
+  if (y === null && c.minY) return false;
   let enter = 0, leave = 1;
   for (let axis = 0; axis < (y === null ? 2 : 3); axis++) {
     const from = axis === 0 ? x : axis === 1 ? z : y;
     const to = axis === 0 ? tx : axis === 1 ? tz : ty;
-    const min = (axis === 0 ? c.minX : axis === 1 ? c.minZ : 0) - r;
+    const min = (axis === 0 ? c.minX : axis === 1 ? c.minZ : c.minY ?? 0) - r;
     const max = (axis === 0 ? c.maxX : axis === 1 ? c.maxZ : c.height) + r;
     const change = to - from;
     if (change === 0) {
@@ -92,6 +94,7 @@ export function createNavigation({ bounds, colliders = [], dynamicColliders = ()
   const homeRoutes = new Map();
   // Use the same strict edges as overlaps() when rasterizing collider bounds.
   function closeCells(grid, collider) {
+    if (collider.minY) return;
     const minX = Math.max(0, Math.floor(collider.minX - routeRadius - originX - .5) + 1);
     const maxX = Math.min(width - 1, Math.ceil(collider.maxX + routeRadius - originX - .5) - 1);
     const minZ = Math.max(0, Math.floor(collider.minZ - routeRadius - originZ - .5) + 1);

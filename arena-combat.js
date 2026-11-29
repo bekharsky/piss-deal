@@ -5,6 +5,7 @@ const PACK_SLOTS = 4;
 
 function updateAwareness(world, player, enemies, dt, sprayRange) {
   const leaders = [];
+  let guardsAlerted = false;
   for (const enemy of enemies) {
     if (!enemy.alive || enemy.arrival || !enemy.home) continue;
     const distance = Math.hypot(player.x - enemy.x, player.z - enemy.z);
@@ -12,10 +13,19 @@ function updateAwareness(world, player, enemies, dt, sprayRange) {
     const withinTerritory = fromHome <= enemy.leash;
     const visible = withinTerritory && distance <= (sprayRange == null ? enemy.noticeRange : sprayRange * (enemy.berserk ? 1.5 : 1))
       && world.lineClear(enemy.x, enemy.z, player.x, player.z, .15);
+    if (enemy.guardPost && visible) guardsAlerted = true;
     enemy.interest = visible ? enemy.interestGrace
       : withinTerritory ? Math.max(0, enemy.interest - dt) : 0;
     if (enemy.berserk && enemy.interest > 0) leaders.push(enemy);
     if (!withinTerritory) enemy.packLeader = null;
+  }
+  if (guardsAlerted) {
+    for (const guard of enemies) {
+      if (!guard.alive || !guard.guardPost || guard.arrival || !guard.home) continue;
+      if (Math.hypot(player.x - guard.home.x, player.z - guard.home.z) <= guard.leash) {
+        guard.interest = guard.interestGrace;
+      }
+    }
   }
   for (const enemy of enemies) {
     if (enemy.packLeader && !leaders.includes(enemy.packLeader)) enemy.packLeader = null;

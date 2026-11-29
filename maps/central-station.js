@@ -178,7 +178,8 @@ function buildDistrict(root) {
     wreaths: [[-11, 8.8], [21, 9.6], [-12, -15], [13, -13], [-22, -30], [7, -30]].map(([x, z]) => ({ x, y: 4.45, z })),
     groundFigures: {
       cones: [[-28, 19, .98], [-13, 23, .85], [1, 20, 1.05], [24, 18.8, .95], [15.7, 9.2, .8],
-        [-25.5, 10.4, .86], [9, -32, .86], [-16, -35, .99], [-3, -23, .91]]
+        [-25.5, 10.4, .86], [9, -32, .86], [-16, -35, .99], [-3, -23, .91],
+        [-30.3, 17.8, .88], [32, 10.8, .85], [9.2, 18, .86]]
         .map(([x, z, scale]) => ({ x, z, scale })),
       trees: [
         { x: -32, z: 10.3, scale: .78 }, { x: 26.5, z: 8, scale: .85 },
@@ -187,7 +188,8 @@ function buildDistrict(root) {
       deer: [
         ...[-5.15, -1.8, 1.3].map((x, i) => ({ x, z: 25.5, scale: 1.08 - i * .06 })),
         { x: 29.7, z: 19, scale: .86, rotationY: Math.PI / 2 },
-        { x: 14.2, z: -31.5, scale: .79, rotationY: -.5 },
+        { x: 14.2, z: -31.5, scale: .79, rotationY: -.5 }, { x: -12, z: 18.1, scale: .73 },
+        { x: 25, z: 10.25, scale: .68 },
       ],
       sleighs: [{ x: -9, z: 25.5, scale: 1.15 }],
       gifts: [
@@ -195,7 +197,8 @@ function buildDistrict(root) {
         { x: -11.15, z: 26.25, scale: .76, rotationY: .27 },
         { x: 27.6, z: 8.25, scale: .65, rotationY: .4 },
         { x: -17.9, z: -31, scale: .68, rotationY: -.27 },
-        { x: 12.2, z: -30.7, scale: .55 },
+        { x: 12.2, z: -30.7, scale: .55 }, { x: 5.6, z: 10.3, scale: .65 },
+        { x: -6.5, z: 10.9, scale: .7 }, { x: 30.3, z: 17.9, scale: .7 },
       ],
     },
     strands: [

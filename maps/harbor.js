@@ -310,15 +310,17 @@ function buildHarbor(scene) {
     wreaths: harborWreaths,
     strands: harborLights,
     groundFigures: {
-      cones: [[-19, -11, .8], [2.5, -12, .82], [7.1, 6.2, .92], [15.5, 13.2, .79], [-16, 24.5, .9]]
+      cones: [[-19, -11, .8], [2.5, -12, .82], [7.1, 6.2, .92], [15.5, 13.2, .79], [-16, 24.5, .9],
+        [-24, 2.1, .83], [5.6, 1.5, .78], [22.8, -11, .81]]
         .map(([x, z, scale]) => ({ x, z, scale })),
-      trees: [{ x: -14, z: -14, scale: .72 }, { x: 20.7, z: 13.1, scale: .69 }],
+      trees: [{ x: -14, z: -14, scale: .72 }, { x: 20.7, z: 13.1, scale: .69 }, { x: 23.4, z: 1.65, scale: .64 }],
       deer: [
         { x: -9.3, z: -10.5, scale: .85 }, { x: -6.55, z: -10.5, scale: .8 },
         { x: 13.7, z: -11.7, scale: .76, rotationY: Math.PI / 2 },
       ],
       sleighs: [{ x: -12.3, z: -10.5, scale: .89 }],
-      gifts: [{ x: -13.1, z: -11.65, scale: .6, rotationY: .25 }, { x: 21.7, z: 12.25, scale: .61 }],
+      gifts: [{ x: -13.1, z: -11.65, scale: .6, rotationY: .25 }, { x: 21.7, z: 12.25, scale: .61 },
+        { x: -16.4, z: 1.45, scale: .68 }, { x: -4.4, z: 1.2, scale: .64 }, { x: 17.4, z: -11.1, scale: .62 }],
     },
   });
   addMarketStalls(scene, 'West Harbor square market', [

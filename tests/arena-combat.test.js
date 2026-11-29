@@ -31,6 +31,24 @@ test('a fatal bite stops the step before later enemies can move or animate', () 
   assert.equal(f.player.hp, 0); assert.equal(f.moves.length, 0); assert.equal(f.animated.length, 0);
 });
 
+test('one guard spotting the hero alerts the other guards in the same step', () => {
+  const sentry = (x, guardPost = true) => ({
+    ...enemy(x), home: { x, z: 0 }, guardPost, leash: 20, interest: 0, interestGrace: 9,
+  });
+  const spotter = sentry(5), partner = sentry(8), patrol = sentry(11, false), distantGuard = sentry(22);
+  const { combat, world } = fixture([partner, patrol, spotter, distantGuard], 5, () => 5);
+  world.lineClear = x => x === 5;
+  combat.update(.1, 1);
+  assert.equal(spotter.interest, 9);
+  assert.equal(partner.interest, 9);
+  assert.ok(partner.x < 8, 'The partner starts chasing before seeing the hero');
+  assert.equal(patrol.interest, 0);
+  assert.equal(distantGuard.interest, 0);
+  world.lineClear = () => false;
+  combat.update(.1, 1.1);
+  assert.equal(partner.interest, 8.9, 'The shared alert expires without fresh sightings');
+});
+
 test('pursuit obeys navigation and a wall prevents a bite even at close range', () => {
   const actor = enemy(5), f = fixture([actor]);
   f.combat.update(.1, 1);
