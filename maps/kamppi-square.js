@@ -343,6 +343,7 @@ function buildKamppi(root) {
   }
   root.add(street.finish({ vertexColors: true }));
   addChristmasDecorations(root, {
+    colliders,
     wreaths: [-11, 11].flatMap(x => [-15, -8, 0, 6].map(z => ({ x, y: 5.05, z }))),
     groundFigures: {
       trees: [{ x: -22, z: -3, scale: .62 }, rinkTree],

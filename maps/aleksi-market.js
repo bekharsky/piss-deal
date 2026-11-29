@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { addTree } from './vegetation.js';
+import { addChristmasDecorations } from './christmas-decor.js';
 import { createSceneryModel as model } from './scenery-model.js';
 
 function sphere(m, colour, x, y, z, r, scale = [1, 1, 1]) {
@@ -21,24 +22,22 @@ function tree(m) {
   m.box('#647257', 0, .78, 0, 2.05, .06, 2.05);
   addTree(m, { y: .81, height: 5, radius: 1.55, variant: 2 });
 }
-function stall(m, colour, flowers = false) {
+function stall(m, colour, displayFigures) {
   for (const x of [-2.4, 2.4]) for (const z of [-1.25, 1.25]) m.box('#75664c', x, 1.6, z, .1, 3.2, .1);
   for (const side of [-1, 1]) m.geometry(colour, new THREE.BoxGeometry(5.6, .09, 1.85).rotateX(side * .23).translate(0, 3.3, side * .84));
   m.box(colour, 0, 2.95, 1.6, 5.55, .36, .06);
   m.box('#b29a69', 0, .74, .3, 4.9, 1.4, 1.65);
   m.box('#ddc49a', 0, 1.48, .35, 5.15, .12, 1.9);
+  for (const x of [-2, 1.8]) m.box('#8c7857', x, .28, -1.45, .75, .55, .7);
+  if (displayFigures) return;
   for (let col = 0; col < 5; col++) {
     const x = (col - 2) * .93;
     m.box('#81694a', x, 1.64, .35, .8, .24, 1.2);
     for (let n = 0; n < 6; n++) {
       const z = -.08 + n % 3 * .35, xx = x + (Math.floor(n / 3) - .5) * .3;
-      if (flowers) {
-        rod(m, '#728e5b', [xx, 1.7, z], [xx, 2 + n % 2 * .16, z], .025);
-        sphere(m, ['#e3b259', '#b86a79', '#ddd4ab'][col % 3], xx, 2.07 + n % 2 * .16, z, .13);
-      } else m.geometry(['#a5ad59', '#c98a46', '#a94f5c', '#c5b467', '#8c9f62'][col], new THREE.SphereGeometry(.14, 6, 4).translate(xx, 1.82, z));
+      m.geometry(['#a5ad59', '#c98a46', '#a94f5c', '#c5b467', '#8c9f62'][col], new THREE.SphereGeometry(.14, 6, 4).translate(xx, 1.82, z));
     }
   }
-  for (const x of [-2, 1.8]) m.box('#8c7857', x, .28, -1.45, .75, .55, .7);
 }
 function cafe(m, colour) {
   m.geometry(colour, new THREE.ConeGeometry(2.15, .72, 8).translate(0, 3.15, 0));
@@ -137,13 +136,19 @@ function boat(m) {
 
 export function createAleksiMarket() {
   const root = new THREE.Group(); root.name = 'Aleksi market quarter';
+  const figureStalls = [];
   function add(name, kind, x, progress, build) {
     const m = model(name); build(m); const item = m.finish({ vertexColors: true });
     item.position.set(x, 0, -progress); item.userData.waterfrontKind = kind; root.add(item); return item;
   }
   add('Waterfront market hall', 'hall', -43, 611, marketHall);
   for (const [x, p] of [[-10.5, 590], [-10.5, 610], [-29, 628], [-29, 588], [-32, 638], [17, 646]]) add('Market planter tree', 'tree', x, p, tree);
-  for (const [i, [x, p]] of [[-17.5, 599], [-25, 599], [-17.5, 617], [-25, 617], [-12, 647], [-20, 647], [-28, 647], [21, 651], [29, 651]].entries()) add('Market produce stall', 'stall', x, p, m => stall(m, ['#c3a35d', '#d1b776', '#bd865c'][i % 3], i % 3 === 1));
+  for (const [i, [x, p]] of [[-17.5, 599], [-25, 599], [-17.5, 617], [-25, 617], [-12, 647], [-20, 647], [-28, 647], [21, 651], [29, 651]].entries()) {
+    const displayFigures = i % 3 === 1;
+    const item = add(displayFigures ? 'Market holiday figure stall' : 'Market produce stall', 'stall', x, p,
+      m => stall(m, ['#c3a35d', '#d1b776', '#bd865c'][i % 3], displayFigures));
+    if (displayFigures) figureStalls.push(item);
+  }
   for (const [i, [x, p]] of [[-16, 640], [-23, 640], [-16, 626], [20, 644]].entries()) add('Market cafe terrace', 'cafe', x, p, m => cafe(m, i % 2 ? '#d7c9a4' : '#9aab8d'));
   add('Parked market bicycles', 'bikes', -12.5, 638, bikes);
   for (const [i, [x, p]] of [[-12, 599], [-14, 600], [-21, 603], [-30, 600], [-13, 619], [-21, 621], [-26, 631], [-20, 633], [-29, 636], [14.5, 645], [24, 646], [14, 657], [-8, 644], [-16, 649], [-24, 649], [-31, 645]].entries()) add('Market visitor', 'visitor', x, p, m => person(m, ['#a67f64', '#6e929b', '#969c76', '#b89a75'][i % 4], i * 1.9));
@@ -152,5 +157,13 @@ export function createAleksiMarket() {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .65 }), replaced = new Set();
   root.traverse(node => { if (node.isMesh) { replaced.add(node.material); node.material = material; } });
   for (const old of replaced) old.dispose();
+  for (const item of figureStalls) addChristmasDecorations(item, {
+    groundFigures: {
+      trees: [{ x: -1.65, y: 1.54, z: .35, scale: .35 }],
+      deer: [{ x: .08, y: 1.54, z: .35, scale: .43, rotationY: -.2 }],
+      sleighs: [{ x: 1.45, y: 1.54, z: .35, scale: .5, rotationY: .23 }],
+      gifts: [{ x: -.85, y: 1.54, z: .65, scale: .31, rotationY: .26 }],
+    },
+  });
   return { root, update(time) { fountain.update(time); for (let i = 0; i < boats.length; i++) boats[i].position.y = -.38 + Math.sin(time * .7 + i) * .025; } };
 }

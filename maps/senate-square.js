@@ -278,15 +278,16 @@ function buildSenateSquare(root) {
   root.add(boundary.finish({ vertexColors: true }));
   root.add(street.finish());
   addChristmasDecorations(root, {
+    colliders,
     wreaths: [-22, 22].flatMap(x => [-14, -6, 4, 19.5].map(z => ({ x, y: 3.3, z }))),
     groundFigures: {
-      trees: [{ x: -21, z: -4.35, scale: .72 }, { x: 20.8, z: -8.2, scale: .82 }],
+      trees: [{ x: -21, z: -4.35, scale: .72 }, { x: 21.4, z: -10, scale: .82 }],
       deer: [
         { x: -20.7, z: 4.6, scale: .93, rotationY: Math.PI / 2 }, { x: -20.7, z: 1.8, scale: .86, rotationY: Math.PI / 2 },
-        { x: 21, z: 1, scale: .82, rotationY: Math.PI / 2 },
+        { x: 21, z: 2.5, scale: .82, rotationY: Math.PI / 2 },
       ],
       sleighs: [{ x: -20.7, z: 7.9, scale: .99, rotationY: Math.PI / 2 }],
-      gifts: [{ x: -21.8, z: 8.1, scale: .68, rotationY: .35 }, { x: 21.5, z: -7.15, scale: .61 }, { x: 20, z: -7, scale: .53 }],
+      gifts: [{ x: -21.8, z: 8.1, scale: .68, rotationY: .35 }, { x: 22.45, z: -9.2, scale: .61 }, { x: 20.65, z: -9.72, scale: .53 }],
     },
     strands: [
       ...[-14, -9, -2, 8, 19.5].map(z => ({

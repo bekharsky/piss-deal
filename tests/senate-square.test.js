@@ -240,6 +240,27 @@ test('Senate Square has walkable combat aisles and blocks stalls, the monument a
   map.dispose();
 });
 
+test('ground holiday sculptures block movement on every arena', () => {
+  const displays = [
+    ['harbor', [-9.3, -12.5], [-9.3, -10.5]],
+    ['kamppi', [20, -3], [22, -3]],
+    ['central-station', [-5.15, 23.5], [-5.15, 25.5]],
+    ['senate-square', [19, 2.5], [21, 2.5]],
+  ];
+  for (const [id, [fromX, fromZ], [x, z]] of displays) {
+    const map = maps.find(definition => definition.id === id).create();
+    try {
+      const actor = { x: fromX, z: fromZ };
+      assert.ok(map.canStandAt(fromX, fromZ, .5), `${id} has room beside the figure`);
+      assert.ok(!map.canStandAt(x, z, .5), `${id} blocks the figure footprint`);
+      map.move(actor, x - fromX, z - fromZ, .5);
+      assert.deepEqual(actor, { x: fromX, z: fromZ }, `${id} rejects movement through the figure`);
+    } finally {
+      map.dispose();
+    }
+  }
+});
+
 test('all nine pickups are reachable around the merchant blocks and palaces', () => {
   const map = senateSquareMap.create();
   const medkits = map.pickupPoints('medkit', .86), batteries = map.pickupPoints('battery', .86);

@@ -169,6 +169,7 @@ function buildDistrict(root) {
   }
   root.add(m.finish({ vertexColors: true }));
   addChristmasDecorations(root, {
+    colliders,
     wreaths: [[-11, 8.8], [21, 9.6], [-12, -15], [13, -13], [-22, -30], [7, -30]].map(([x, z]) => ({ x, y: 4.45, z })),
     groundFigures: {
       trees: [

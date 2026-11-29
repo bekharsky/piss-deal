@@ -419,12 +419,35 @@ function addGiftFigure(segments, bulbs, figure) {
   }
 }
 
-function addGroundFigures(root, groundFigures) {
+function addFigureCollider(colliders, figure, defaultScale, minX, maxX, halfZ, height) {
+  if (!colliders) return;
+  const scale = figure.scale ?? defaultScale, rotation = figure.rotationY ?? 0;
+  const center = figurePoint(figure, [(minX + maxX) / 2, height, 0], scale, rotation);
+  const halfX = (maxX - minX) / 2;
+  const cosine = Math.abs(Math.cos(rotation)), sine = Math.abs(Math.sin(rotation));
+  const width = scale * (halfX * cosine + halfZ * sine);
+  const depth = scale * (halfX * sine + halfZ * cosine);
+  colliders.push({ minX: center.x - width, maxX: center.x + width, minZ: center.z - depth, maxZ: center.z + depth, height: center.y });
+}
+
+function addGroundFigures(root, groundFigures, colliders) {
   const segments = [], bulbs = [], noses = [];
-  for (const tree of groundFigures.trees ?? []) addTreeFigure(segments, bulbs, tree);
-  for (const deer of groundFigures.deer ?? []) addDeerFigure(segments, bulbs, noses, deer);
-  for (const sleigh of groundFigures.sleighs ?? []) addSleighFigure(segments, bulbs, sleigh);
-  for (const gift of groundFigures.gifts ?? []) addGiftFigure(segments, bulbs, gift);
+  for (const tree of groundFigures.trees ?? []) {
+    addTreeFigure(segments, bulbs, tree);
+    addFigureCollider(colliders, tree, .72, -1.12, 1.12, .81, 3.5);
+  }
+  for (const deer of groundFigures.deer ?? []) {
+    addDeerFigure(segments, bulbs, noses, deer);
+    addFigureCollider(colliders, deer, .66, -.8, 1.05, .34, 2.3);
+  }
+  for (const sleigh of groundFigures.sleighs ?? []) {
+    addSleighFigure(segments, bulbs, sleigh);
+    addFigureCollider(colliders, sleigh, .8, -1.2, 1.55, .55, 1.44);
+  }
+  for (const gift of groundFigures.gifts ?? []) {
+    addGiftFigure(segments, bulbs, gift);
+    addFigureCollider(colliders, gift, .7, -.55, .55, .44, .94);
+  }
   addLitWirework(root, segments, bulbs, 'Ground holiday sculpture', .047);
   if (noses.length) {
     const lights = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 4),
@@ -437,13 +460,13 @@ function addGroundFigures(root, groundFigures) {
   }
 }
 
-export function addChristmasDecorations(root, { strands = [], wreaths = [], letters = [], groundFigures = {} } = {}) {
+export function addChristmasDecorations(root, { strands = [], wreaths = [], letters = [], groundFigures = {}, colliders } = {}) {
   const decorations = new THREE.Group();
   decorations.name = 'Christmas decorations';
   addLights(decorations, strands);
   addWireFigures(decorations, strands);
   addWireLetters(decorations, letters);
-  addGroundFigures(decorations, groundFigures);
+  addGroundFigures(decorations, groundFigures, colliders);
   addWreaths(decorations, wreaths);
   root.add(decorations);
   return decorations;

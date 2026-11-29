@@ -50,6 +50,12 @@ test('market buildings, visitors and fountain leave the runner and both articula
   const kinds = new Set(market.children.map(node => node.userData.waterfrontKind));
   assert.deepEqual([...kinds].sort(), ['bikes', 'boat', 'cafe', 'fountain', 'hall', 'stall', 'tree', 'visitor']);
   assert.ok(market.children.filter(node => node.userData.waterfrontKind === 'stall').length >= 9);
+  const figureStalls = market.children.filter(node => node.name === 'Market holiday figure stall');
+  assert.equal(figureStalls.length, 3);
+  for (const stall of figureStalls) {
+    assert.ok(stall.getObjectByName('Ground holiday sculpture wire frame'));
+    assert.ok(stall.getObjectByName('Reindeer nose lamps'));
+  }
   assert.ok(market.children.filter(node => node.userData.waterfrontKind === 'visitor').length >= 16);
   const props = market.children.filter(node => node.userData.waterfrontKind !== 'boat').map(node => ({ name: node.name, bounds: new THREE.Box3().setFromObject(node) }));
   for (const { name, bounds } of props) {
