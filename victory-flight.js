@@ -169,7 +169,7 @@ export function createVictoryFlight(scene, parts) {
     prepare(renderer) { return renderer.compileAsync(root, camera, scene); },
     get visible() { return root.visible; },
     get active() { return root.visible && !revealed; },
-    start(hero, reducedMotion) {
+    start(hero, reducedMotion, onWhoosh) {
       elapsed = 0;
       revealed = false;
       reduced = reducedMotion;
@@ -178,6 +178,7 @@ export function createVictoryFlight(scene, parts) {
       witness.body.position.set(0, 0, 0);
       witness.body.rotation.set(0, 0, 0);
       root.visible = true;
+      if (typeof onWhoosh === 'function') onWhoosh();
       pose();
     },
     update(dt) {

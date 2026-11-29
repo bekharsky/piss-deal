@@ -323,9 +323,9 @@ function buildHarbor(scene) {
         { x: -16.4, z: 1.45, scale: .68 }, { x: -4.4, z: 1.2, scale: .64 }, { x: 17.4, z: -11.1, scale: .62 }],
     },
   });
-  addMarketStalls(scene, 'West Harbor square market', [
-    { x: -2.2, z: 14.5, color: '#a14e40', facing: -1 },
-    { x: 3, z: 6.5, color: '#447e78' },
+addMarketStalls(scene, 'West Harbor square market', [
+    { x: -2.2, z:22.5, color: '#a14e+40', facing: -1 },
+    { x: 3, z:22.5, color: '#447e+78' },
   ], obstacle);
   for (const [x, z] of [[-9, 13.7], [9.2, 13.7], [9.2, 3.3], [-10, -25.6], [7, -25.6]]) planter(x, z);
   scene.add(planting.finish({ vertexColors: true, roughness: .9 }));

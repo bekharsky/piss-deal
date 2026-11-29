@@ -226,7 +226,7 @@ function lightCity(scene) {
   scene.add(flood, flood.target);
 }
 
-export function createSleighIntro(overlay, { reducedMotion, onImpact, heroModel, sleighParts }) {
+export function createSleighIntro(overlay, { reducedMotion, onImpact, onFlight, onBreak, heroModel, sleighParts }) {
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2('#283956', .006);
   const camera = new THREE.PerspectiveCamera(52, 1, .2, 520);
@@ -498,10 +498,12 @@ export function createSleighIntro(overlay, { reducedMotion, onImpact, heroModel,
         frameWitnessCamera(witnessTime);
       }
       if (!reducedMotion && last * FLIGHT_RATE < IMPACT && time >= IMPACT) {
-        impactSparks.burst(droneContact.x, droneContact.y, droneContact.z, '#ffb963', 24, null, 1.75);
+        impactSparks.burst(droneContact.x, droneContact.y, droneContact.z, '#ffb963', 24, null,1.75);
         onImpact();
       }
       if (!reducedMotion && time >= IMPACT && time < IMPACT + 1) impactSparks.update(dt);
+      if (!reducedMotion && onFlight && time < IMPACT) onFlight();
+      if (!reducedMotion && onBreak && time >= IMPACT + 1) { onBreak(); onBreak = null; }
       const fadeIn = 1 - smoothstep(elapsed, 0, .75);
       const fadeBetweenShots = smoothstep(witnessTime, -.72, 0) * (1 - smoothstep(witnessTime, 0, .66));
       const fadeOut = smoothstep(elapsed, duration - .65, duration);

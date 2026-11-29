@@ -6,6 +6,13 @@ const CLIPS = {
   babble: new URL('./assets/audio/cameo-babble.mp3', import.meta.url),
   mumble: new URL('./assets/audio/cameo-mumble.mp3', import.meta.url),
   music: new URL('./assets/audio/run-amok.mp3', import.meta.url),
+  introMusic: new URL('./assets/audio/intro-music.mp3', import.meta.url),
+  droneFlight: new URL('./assets/audio/drone-flight.mp3', import.meta.url),
+  droneHit: new URL('./assets/audio/drone-hit.mp3', import.meta.url),
+  droneBreak: new URL('./assets/audio/drone-break.mp3', import.meta.url),
+  gong: new URL('./assets/audio/gong.mp3', import.meta.url),
+  fanfare: new URL('./assets/audio/fanfare.mp3', import.meta.url),
+  whoosh: new URL('./assets/audio/whoosh.mp3', import.meta.url),
 };
 const MUSIC_VOLUME = .62;
 const DUCK_MUSIC_TO = .22;
@@ -103,10 +110,10 @@ export function createGameAudio() {
       source.loop = true;
       jetGain = context.createGain();
       jetGain.gain.value = 0;
-      filter(source, 'bandpass', 1120, .65).connect(jetGain).connect(master);
+      filter(source, 'bandpass',1120, .65).connect(jetGain).connect(master);
       source.start();
     }
-    jetGain?.gain.setTargetAtTime(active ? .020 : 0, context.currentTime, active ? .06 : .045);
+    jetGain?.gain.setTargetAtTime(active ? .075 : 0, context.currentTime, active ? .06 : .045);
   }
 
   function setPlaying(active) {
@@ -162,6 +169,59 @@ export function createGameAudio() {
     music.gain.setTargetAtTime(MUSIC_VOLUME, now + duration, .16);
   }
 
+  function introMusicStart() {
+    if (!ready() || !clips.introMusic) return;
+    if (musicSource) { try { musicSource.stop(); } catch {} musicSource = null; }
+    musicSource = context.createBufferSource();
+    musicSource.buffer = clips.introMusic;
+    musicSource.loop = true;
+    musicSource.connect(music);
+    musicStart = context.currentTime;
+    musicOffset = 0;
+    musicSource.start(musicStart);
+  }
+
+  function introMusicStop() {
+    if (!context) return;
+    if (musicSource) { try { musicSource.stop(); } catch {} musicSource = null; }
+    musicOffset = 0;
+  }
+
+  function droneFlight() {
+    if (!ready() || context.currentTime < nextGull) return;
+    if (playClip('droneFlight', .55, .97 + Math.random() * .08)) nextGull = context.currentTime +1.2;
+  }
+
+  function droneHit() {
+    if (!ready()) return;
+    playClip('droneHit', .62, .96 + Math.random() * .10);
+    duckMusic(.4);
+  }
+
+  function droneBreak() {
+    if (!ready()) return;
+    playClip('droneBreak', .66, .94 + Math.random() * .12);
+    duckMusic(.6);
+  }
+
+  function gong() {
+    if (!ready()) return;
+    playClip('gong', .72, .98 + Math.random() * .06);
+    duckMusic(.8);
+  }
+
+  function fanfare() {
+    if (!ready()) return;
+    playClip('fanfare', .64,1.02 + Math.random() * .05);
+    duckMusic(1.1);
+  }
+
+  function whoosh() {
+    if (!ready()) return;
+    playClip('whoosh', .58, .95 + Math.random() * .12);
+    duckMusic(.5);
+  }
+
 function gooseHiss(distance) {
     if (!ready() || context.currentTime < nextHiss) return;
     const gain = .42 + (1 - Math.min(.3, distance * .025)) * .28;
@@ -209,7 +269,7 @@ function gooseHiss(distance) {
     if (ready()) tone(hz, hz, context.currentTime, duration, .053);
   }
 
-  return { setEnabled, unlock, setSpraying, update, gooseHiss, gooseAttack, gull, chatter, blip };
+  return { setEnabled, unlock, setSpraying, update, gooseHiss, gooseAttack, gull, chatter, blip, introMusicStart, introMusicStop, droneFlight, droneHit, droneBreak, gong, fanfare, whoosh };
 }
 
   

@@ -729,13 +729,14 @@ function collectSleighPart() {
   updateSleighProgress();
   updateScore();
   setLevelProgress(1);
-  sleighAssembly.start(levelIndex, reducedMotion.matches, award);
+  sleighAssembly.start(levelIndex, reducedMotion.matches, award, gameAudio.fanfare);
   gameShell.classList.add('sleigh-assembling');
   resetInput();
   stream.clear();
   syncMouseAim();
   touchControls.setEnabled(false);
   blip(880, .16);
+  gameAudio.gong();
 }
 
 function finishSleighAssembly() {
@@ -1197,7 +1198,9 @@ async function playIntro() {
     introLoading = false;
     intro = createSleighIntro(introOverlay, {
       reducedMotion: reducedMotion.matches,
-      onImpact: () => blip(133, .32),
+      onFlight: gameAudio.droneFlight,
+      onImpact: () => { gameAudio.droneHit(); blip(133, .32); },
+      onBreak: gameAudio.droneBreak,
       heroModel: player.model,
       sleighParts,
     });
@@ -1338,7 +1341,7 @@ function startVictoryDeparture() {
   placePlayerAtSpawn();
   syncLevelUI();
   gameShell.classList.add('victory-flight');
-  victoryFlight.start(player, reducedMotion.matches);
+  victoryFlight.start(player, reducedMotion.matches, gameAudio.whoosh);
 }
 
 function showVictoryPreview() {
@@ -1353,7 +1356,7 @@ function showVictoryPreview() {
   updateScore();
   startScreen.classList.add('hidden');
   gameShell.classList.add('sleigh-assembling');
-  sleighAssembly.start(foundParts - 1, reducedMotion.matches);
+  sleighAssembly.start(foundParts - 1, reducedMotion.matches, null, gameAudio.fanfare);
 }
 
 function showFinalLeaderboard(title = 'HIGH SCORES') {

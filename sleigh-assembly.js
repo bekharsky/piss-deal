@@ -83,7 +83,7 @@ export function createSleighAssembly(parts, overlay) {
   return {
     get active() { return index >= 0; },
     prepare(renderer) { return renderer.compileAsync(scene, camera); },
-    start(partIndex, reducedMotion, points) {
+    start(partIndex, reducedMotion, points, onFanfare) {
       index = partIndex;
       elapsed = 0;
       attached = false;
@@ -108,6 +108,7 @@ export function createSleighAssembly(parts, overlay) {
       }
       overlay.classList.remove('part-fitted');
       overlay.hidden = false;
+      if (typeof onFanfare === 'function') onFanfare();
       updatePose();
     },
     update(dt) {
