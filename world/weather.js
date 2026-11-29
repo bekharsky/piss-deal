@@ -159,11 +159,11 @@ export function createWeather(scene, fill, sun, { compact = false } = {}) {
     visit(mapRoot);
   }
 
-  function enter(kind, mapRoot) {
+  function enter(kind, mapRoot, fogLimit = Infinity) {
     const look = conditions[kind];
     prepareSurfaces(mapRoot);
     for (const key of ['sky','horizon','cloud']) sky.material.uniforms[key].value.set(look[key]);
-    fog.color.set(look.horizon); fog.near = look.near; fog.far = look.far;
+    fog.color.set(look.horizon); fog.near = look.near; fog.far = Math.min(look.far, fogLimit);
     scene.background = fog.color; scene.fog = fog;
     sun.color.set(look.sun); sun.intensity = look.direct; sun.shadow.intensity = look.shadow;
     fill.color.set(look.fill); fill.groundColor.set(look.bounce); fill.intensity = look.ambient;

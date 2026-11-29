@@ -6,6 +6,7 @@ import { addFacadeDetails, addPitchedRoof } from './facade-details.js';
 import { addTree } from './vegetation.js';
 import { createMap } from '../world/map.js';
 import { addChristmasDecorations } from './christmas-decor.js';
+import { addMarketStalls } from './market-stalls.js';
 import { createDaciaDuster } from '../models/dacia-duster.js';
 
 const STOREY_HEIGHT = 1.15;
@@ -309,6 +310,8 @@ function buildHarbor(scene) {
     wreaths: harborWreaths,
     strands: harborLights,
     groundFigures: {
+      cones: [[-19, -11, .8], [2.5, -12, .82], [7.1, 6.2, .92], [15.5, 13.2, .79], [-16, 24.5, .9]]
+        .map(([x, z, scale]) => ({ x, z, scale })),
       trees: [{ x: -14, z: -14, scale: .72 }, { x: 20.7, z: 13.1, scale: .69 }],
       deer: [
         { x: -9.3, z: -10.5, scale: .85 }, { x: -6.55, z: -10.5, scale: .8 },
@@ -318,6 +321,10 @@ function buildHarbor(scene) {
       gifts: [{ x: -13.1, z: -11.65, scale: .6, rotationY: .25 }, { x: 21.7, z: 12.25, scale: .61 }],
     },
   });
+  addMarketStalls(scene, 'West Harbor square market', [
+    { x: -2.2, z: 14.5, color: '#a14e40', facing: -1 },
+    { x: 3, z: 6.5, color: '#447e78' },
+  ], obstacle);
   for (const [x, z] of [[-9, 13.7], [9.2, 13.7], [9.2, 3.3], [-10, -25.6], [7, -25.6]]) planter(x, z);
   scene.add(planting.finish({ vertexColors: true, roughness: .9 }));
   // Café terraces face the open square, leaving broad paths around the tables.

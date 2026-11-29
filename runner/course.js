@@ -18,6 +18,9 @@ export const TRAM_LANES = Object.freeze([-2.2, 2.2]);
 export const TRAFFIC_COLORS = Object.freeze(['green', 'blue', 'red']);
 export const TRAFFIC_CAPACITY = 24;
 export const RUNNER_IMPACT_PAUSE = .2;
+export const RUNNER_FOG_LIMIT = 70;
+export const RUNNER_OBSTACLE_LEAD = 64;
+const RUNNER_MOVING_LEAD = 72;
 const CONTACT_MARGIN = .025;
 const PASSERBY_LANE_OFFSET = 1.35;
 const CAMEO_JOG_SPEED = 2.8;
@@ -188,10 +191,10 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
     const speed = tram ? 7.5 : roadworks ? 0 : goose ? 3.35 : encounter.riderSpeed;
     // Reserve arrival times, not world-space spacing: parked roadworks and
     // oncoming riders must not converge into an unavoidable three-lane wall.
-    // Campaign rows enter in the distance, including parked obstacles while
-    // braking. Use the same reservation checks for the longer planning window.
+    // Spawn outside the runner camera's fog. The camera sits behind the hero,
+    // so camera depth is greater than the road distance used for reservations.
     const closingSpeed = state.speed + speed;
-    const minPreview = busy ? (roadworks || goose ? 54 : 66) / closingSpeed : 0;
+    const minPreview = busy ? (roadworks || goose ? RUNNER_OBSTACLE_LEAD : RUNNER_MOVING_LEAD) / closingSpeed : 0;
     let arrival = Math.max(encounter.lead, minPreview);
     const minSpeed = Math.min(speedLimit, startSpeed + state.elapsed * acceleration) * RUNNER_BRAKE;
     const spacingSpeed = Math.min(speedLimit, startSpeed + (state.elapsed + 5) * acceleration) * RUNNER_BOOST;
@@ -214,7 +217,8 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
     for (let lane = 0; lane < lanes.length; lane++) {
       if (!tram && !roadworks && !goose && !regularRiders.length) continue;
       const kind = tram ? 'tram' : roadworks ? roadworkKinds[choose(roadworkKinds.length)] : goose ? 'goose' : regularRiders[choose(regularRiders.length)];
-      const profile = trafficProfile(kind), progress = state.distance + arrival * (state.speed + speed) + (tramChance > 0 ? profile.depth : 0);
+      const profile = trafficProfile(kind);
+      const progress = state.distance + arrival * closingSpeed + (tramChance > 0 ? profile.depth : 0);
       if (kind !== 'tram' && progress > length) continue;
       if (guest && Math.min(Math.abs(guest.x - lanes[lane]), Math.abs(guestTargetX - lanes[lane])) < profile.width + .55) {
         const gap = progress - guest.progress;
@@ -249,9 +253,16 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
 
   function clearToStumble(guest) {
     if (crossings.some(crossing => Math.abs(crossing.progress - guest.progress) < 22)) return false;
-    return !state.traffic.some(agent => agent !== guest && !agent.cleared && !agent.recoiling && !isCameo(agent.kind)
-      && Math.abs(agent.x - guest.x) < trafficProfile(agent.kind).width + .75
-      && Math.abs(agent.progress - guest.progress) < trafficProfile(agent.kind).halfLength + 4 + agent.speed * STUMBLE_DURATION);
+    return !state.traffic.some(agent => {
+      if (agent === guest || agent.cleared || agent.recoiling || isCameo(agent.kind)) return false;
+      const profile = trafficProfile(agent.kind);
+      const gap = agent.progress - guest.progress;
+      if (Math.abs(gap) >= profile.halfLength + 4 + agent.speed * STUMBLE_DURATION) return false;
+      const lateralGap = Math.abs(agent.x - guest.x);
+      // An approaching tram may still be curving towards its straight lane.
+      const laneGap = agent.kind === 'tram' && tramRoute ? Math.abs(lanes[agent.lane] - guest.x) : lateralGap;
+      return Math.min(lateralGap, laneGap) < profile.width + .75;
+    });
   }
   function yieldAtCrossing(advance, step, gap, x, vx, startsIn, nearX, farX) {
     const nearTime = startsIn + (nearX - x) / vx, farTime = startsIn + (farX - x) / vx;
@@ -393,7 +404,7 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
         const cameoWindow = reserveCameoWindow();
         if (!cameoWindow && state.elapsed >= nextSpawn && state.distance < length - 65) {
           const spawned = row();
-          const minimumSpacing = busy ? (crossings.length ? 1 : 1.7) : 0;
+          const minimumSpacing = busy ? (crossings.length ? 1 : 1.48) : 0;
           nextSpawn = state.elapsed + (spawned ? Math.max(minimumSpacing, encounters.delay(state.distance)) : .15);
         }
         for (const crossing of crossings) {

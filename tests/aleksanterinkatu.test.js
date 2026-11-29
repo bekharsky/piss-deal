@@ -15,10 +15,11 @@ const { baanaMap } = await import('../maps/baana.js');
 const { senateSquareMap } = await import('../maps/senate-square.js');
 const { maps, mapOrder } = await import('../maps/index.js');
 const { createMapManager } = await import('../world/map-manager.js');
+const { createGameCamera } = await import('../world/game-camera.js');
 const { createCampaign, createWaveDirector } = await import('../waves.js');
 const { createMedkits } = await import('../medkits.js');
 const { CAMEO_KINDS, isCameo } = await import('../runner/cameo-roster.js');
-const { createRunnerRun, TRAFFIC_CAPACITY, TRAM_LANES, trafficProfile } = await import('../runner/course.js');
+const { createRunnerRun, RUNNER_FOG_LIMIT, RUNNER_OBSTACLE_LEAD, TRAFFIC_CAPACITY, TRAM_LANES, trafficProfile } = await import('../runner/course.js');
 const seeded = seed => () => ((seed = seed * 16807 % 2147483647) - 1) / 2147483646;
 
 test('Aleksanterinkatu replaces Esplanadi between Central Station and Senate Square, retaining old preview links', () => {
@@ -100,7 +101,10 @@ test('two-lane tram and cross-scooter traffic leaves a complete safe route acros
   assert.deepEqual([...courseKinds].sort(), ['barrier', 'bike', 'cone', 'goose', 'scooter', 'tram']);
 });
 
-test('both campaign runners create ordinary traffic and roadworks in the distance', () => {
+test('both campaign runners create ordinary traffic and roadworks beyond the visible fog', () => {
+  const cameraRig = createGameCamera();
+  cameraRig.frameRunner(0, 0, true);
+  const nearestPoint = new THREE.Vector3();
   for (const definition of [baanaMap, aleksanterinkatuMap]) {
     const kinds = new Set();
     for (const seed of [1, 42, 819, 17, 113]) {
@@ -113,8 +117,10 @@ test('both campaign runners create ordinary traffic and roadworks in the distanc
           if (seen.has(agent.id)) continue;
           seen.add(agent.id);
           if (agent.crossing || isCameo(agent.kind)) continue;
-          const minimum = agent.speed === 0 || agent.kind === 'goose' ? 54 : 66;
-          assert.ok(agent.progress - run.state.distance >= minimum - 1, `${definition.id}: ${agent.kind}`);
+          const halfLength = trafficProfile(agent.kind).halfLength;
+          assert.ok(agent.progress - run.state.distance >= RUNNER_OBSTACLE_LEAD - 1, `${definition.id}: ${agent.kind} spawns early`);
+          nearestPoint.set(agent.x, agent.hitHeight + 1.6, agent.z + halfLength).applyMatrix4(cameraRig.camera.matrixWorldInverse);
+          assert.ok(-nearestPoint.z >= RUNNER_FOG_LIMIT, `${definition.id}: ${agent.kind} enters beyond the fog`);
           kinds.add(agent.kind);
         }
       }
@@ -326,6 +332,35 @@ test('cross streets own one road surface and warnings only appear on the rails',
   map.dispose();
 });
 
+test('both Aleksi sidewalks have evenly spaced cone trees from the start to the waterfront', () => {
+  const map = aleksanterinkatuMap.create();
+  try {
+    const sides = [[], []], transform = new THREE.Matrix4(), position = new THREE.Vector3();
+    const city = map.root.getObjectByName('Aleksanterinkatu street');
+    city.traverse(node => {
+      if (node.name !== 'Cone tree concrete bases') return;
+      for (let i = 0; i < node.count; i++) {
+        node.getMatrixAt(i, transform);
+        position.setFromMatrixPosition(transform);
+        const baseRadius = .74 * transform.elements[0];
+        assert.ok(Math.abs(position.x) - baseRadius > map.bounds.maxX);
+        assert.ok(Math.abs(position.x) < 7.6);
+        assert.ok(ALEKSI_CROSSINGS.every(crossing => Math.abs(crossing + position.z) >= 10));
+        sides[Number(position.x > 0)].push(-position.z);
+      }
+    });
+    for (const positions of sides) {
+      positions.sort((a, b) => a - b);
+      assert.ok(positions.length >= 35);
+      assert.ok(positions[0] < 15 && positions.at(-1) > ALEKSI_LENGTH - 15);
+      for (const [i, progress] of positions.slice(1).entries()) {
+        const gap = progress - positions[i];
+        const crossesJunction = ALEKSI_CROSSINGS.some(p => p > positions[i] && p < progress);
+        assert.ok(gap >= 14 && gap <= (crossesJunction ? 38 : 18));
+      }
+    }
+  } finally { map.dispose(); }
+});
 
 test('Aleksi has one medkit after the second crossing, with moving scenery and one capped heal per run', () => {
   const scene = new THREE.Scene(), world = createMapManager(scene, [aleksanterinkatuMap, baanaMap, senateSquareMap], .736);

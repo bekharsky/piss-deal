@@ -5,11 +5,12 @@ import { addTree } from './vegetation.js';
 import { createSceneryModel as model } from './scenery-model.js';
 import { createRunnerTraffic, createRunnerFinish } from '../runner/track-renderer.js';
 import { TRAM_LANES, TRAFFIC_CAPACITY } from '../runner/course.js';
-import { createAleksiLandmarks, createAleksiFacade as facade, remainingFacadeSpans } from './aleksi-landmarks.js';
+import { ALEKSI_LANDMARKS, createAleksiLandmarks, createAleksiFacade as facade, remainingFacadeSpans } from './aleksi-landmarks.js';
 import { createAleksiWaterfront, ALEKSI_SHORE, ALEKSI_TRAM_TURN, aleksiTramRoute } from './aleksi-waterfront.js';
 import { TRAM_CAR_OFFSET, TRAM_CAR_HALF_LENGTH, TRAM_CAR_HALF_WIDTH } from '../runner/tram-route.js';
 import { createAleksiPaving } from './aleksi-paving.js';
 import { addChristmasDecorations } from './christmas-decor.js';
+import { addMarketStalls } from './market-stalls.js';
 
 export const ALEKSI_LENGTH = 640;
 export const ALEKSI_CROSSINGS = Object.freeze([140, 280, 420, 560]);
@@ -28,7 +29,7 @@ export function aleksiRoadSpans(from, to) {
 }
 export const aleksanterinkatuMap = {
   id: 'aleksanterinkatu', name: 'Aleksanterinkatu', mode: 'runner',
-  runner: { length: ALEKSI_LENGTH, variety: true, busy: true, roadworkDensity: 1.3, tramRushFactor: .6, cameoShoulder: 6.12, riderKinds: ['bike', 'scooter', 'goose', ...CAMEO_KINDS], lanes: TRAM_LANES, tramChance: .98, tramStartDelay: 8, tramRoute: aleksiTramRoute, roadworkKinds: ['cone', 'barrier'], crossingPoints: ALEKSI_CROSSINGS, startSpeed: 11, speedLimit: 19, acceleration: .14 },
+  runner: { length: ALEKSI_LENGTH, variety: true, busy: true, roadworkDensity: 1.3, tramRushFactor: .6, cameoShoulder: 6.12, riderKinds: ['bike', 'scooter', 'goose', ...CAMEO_KINDS], lanes: TRAM_LANES, tramChance: .93, tramStartDelay: 8, tramRoute: aleksiTramRoute, roadworkKinds: ['cone', 'barrier'], crossingPoints: ALEKSI_CROSSINGS, startSpeed: 11, speedLimit: 19, acceleration: .14 },
   spawn: { x: TRAM_LANES[0], z: 0, heading: Math.PI },
   pickups: { medkit: [{ x: TRAM_LANES[0], z: -300 }] },
   bounds: { minX: -5.3, maxX: 5.3, minZ: -150, maxZ: 35 },
@@ -106,6 +107,12 @@ function junction(progress, index, paving) {
     }
   }
   const root = m.finish({ vertexColors: true }); root.position.z = -progress;
+  // The stalls sit on the corners, outside both the rails and the side-street
+  // approaches used by the crossing scooters.
+  addMarketStalls(root, 'Aleksi crossing market', [
+    { x: -16, z: -11, color: awnings[index] },
+    { x: 16, z: 11, color: awnings[(index + 2) % awnings.length], facing: -1 },
+  ]);
   const targets = [];
   for (let index = 0; index < 2; index++) {
     const hint = model('Scooter crossing lane marker');
@@ -170,29 +177,31 @@ function buildAleksi(root) {
     aleksiLetters.push({ x: 0, y: 7.7, z: z + 1.2, scale: .72 });
   }
   addChristmasDecorations(city, { strands: aleksiLights, letters: aleksiLetters });
-  // Batch by street block so the rest of the route can be culled.
-  const displaysByBlock = [[[1, 25], [-1, 61], [1, 105]], [[1, 168], [-1, 239]], [[1, 323], [-1, 398]],
-    [[1, 476], [-1, 549]], [[1, 610]]];
-  for (const [block, displays] of displaysByBlock.entries()) {
-    const groundFigures = { trees: [], deer: [], sleighs: [], gifts: [] };
-    for (const [side, progress] of displays) {
-      const x = side * 7.17, y = .125;
-      groundFigures.sleighs.push({ x, y, z: -progress, scale: .82, rotationY: Math.PI / 2 });
-      for (const [i, offset] of [2.85, 5.5, 8.15].entries()) {
-        groundFigures.deer.push({ x, y, z: -progress - offset, scale: .87 - i * .04, rotationY: Math.PI / 2 });
+  // One figure at each sidewalk position. Leave the approaches to the
+  // scooter crossings open and keep each street block in its own render batch.
+  const blockEdges = [0, ...ALEKSI_CROSSINGS, ALEKSI_LENGTH];
+  const figureOrder = ['cones', 'deer', 'cones', 'gifts', 'cones', 'sleighs', 'cones', 'trees'];
+  const figureScale = { cones: .91, deer: .85, gifts: .8, sleighs: .83, trees: .72 };
+  const stockmann = ALEKSI_LANDMARKS.find(landmark => landmark.id === 'stockmann');
+  const sidewalkDisplays = [];
+  let display = 0;
+  for (let block = 1; block < blockEdges.length; block++) {
+    const groundFigures = { trees: [], deer: [], sleighs: [], gifts: [], cones: [] };
+    const from = blockEdges[block - 1] + (block === 1 ? 5 : 10);
+    const to = blockEdges[block] - (block === blockEdges.length - 1 ? 5 : 10);
+    const intervals = Math.round((to - from) / 8);
+    for (let i = 0; i <= intervals; i++, display++) {
+      const progress = THREE.MathUtils.lerp(from, to, i / intervals);
+      for (const side of [-1, 1]) {
+        const kind = figureOrder[(display + (side > 0 ? 3 : 0)) % figureOrder.length];
+        const rotationY = kind === 'deer' || kind === 'sleighs' ? side * Math.PI / 2 : side * .18;
+        // Stockmann's long canopy and its clock project over the curb.
+        const underCanopy = side === stockmann.side && Math.abs(progress - stockmann.from - 28) < 8;
+        const scale = kind === 'cones' && underCanopy ? .44 : figureScale[kind];
+        groundFigures[kind].push({ x: side * 6.25, y: .125, z: -progress, scale, rotationY });
       }
-      groundFigures.trees.push({ x: -x, y, z: -progress - 2.1, scale: .73 });
-      groundFigures.gifts.push({ x: -x, y, z: -progress - 3.9, scale: .65, rotationY: .28 * side },
-        { x: -x, y, z: -progress - 5.05, scale: .48, rotationY: -.19 * side });
     }
-    const intersection = ALEKSI_CROSSINGS[block];
-    if (intersection !== undefined) {
-      const side = block % 2 ? 1 : -1;
-      groundFigures.trees.push({ x: side * 9.2, z: -intersection + 10, scale: .88 });
-      groundFigures.deer.push({ x: -side * 9.8, z: -intersection - 9.7, scale: .95, rotationY: side * .35 });
-      groundFigures.gifts.push({ x: side * 10.35, z: -intersection + 9.4, scale: .78, rotationY: .37 });
-    }
-    addChristmasDecorations(city, { groundFigures });
+    sidewalkDisplays.push({ root: addChristmasDecorations(city, { groundFigures }), from, to });
   }
   lampTemplate.material.dispose();
   city.add(ground.finish({ vertexColors: true }));
@@ -244,6 +253,9 @@ function buildAleksi(root) {
     for (const building of facades) {
       const { routeFrom, routeTo } = building.userData;
       building.visible = routeTo >= state.distance - 45 && routeFrom <= state.distance + far;
+    }
+    for (const display of sidewalkDisplays) {
+      display.root.visible = display.to >= state.distance - 45 && display.from <= state.distance + far;
     }
     waterfront.root.visible = state.distance + far >= 580;
     if (waterfront.root.visible) waterfront.update(state.elapsed);

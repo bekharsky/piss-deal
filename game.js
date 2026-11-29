@@ -32,6 +32,7 @@ import { bindGameInput } from './game-input.js';
 import { preventGameZoom } from './gesture-guard.js';
 import { bindRunnerInput } from './runner/runner-input.js';
 import { createRunnerSession } from './runner/session.js';
+import { RUNNER_FOG_LIMIT } from './runner/course.js';
 import { createRunnerFinishReward } from './runner/finish-reward.js';
 import { CAMEO_KINDS, isCameo } from './runner/cameo-roster.js';
 import { createSeagulls } from './seagulls.js';
@@ -234,7 +235,7 @@ const weather = createWeather(scene, skyLight, keyLight, { compact: coarsePointe
 const previewWeather = query.get('weather');
 function setDistrictWeather() {
   const kind = ['clear', 'rain', 'snow'].includes(previewWeather) ? previewWeather : chooseWeather(Math.random());
-  weather.enter(kind, world.root);
+  weather.enter(kind, world.root, world.mode === 'runner' ? RUNNER_FOG_LIMIT : undefined);
 }
 setDistrictWeather();
 let firstRound = true;

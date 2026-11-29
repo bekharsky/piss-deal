@@ -507,7 +507,6 @@ export function createSleighIntro(overlay, { reducedMotion, onImpact, heroModel,
       const fadeOut = smoothstep(elapsed, duration - .65, duration);
       const cut = reducedMotion ? Math.max(0, 1 - Math.abs(elapsed - 2.35) / .19) : 0;
       overlay.style.setProperty('--intro-shade', Math.max(fadeIn, fadeBetweenShots, fadeOut, cut).toFixed(3));
-      overlay.style.setProperty('--intro-caption', (smoothstep(elapsed, .6, 1.12) * (1 - smoothstep(elapsed, 2.4, 3.28))).toFixed(3));
       return elapsed >= duration;
     },
     render(renderer) {

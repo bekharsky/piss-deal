@@ -30,7 +30,7 @@ test('Kamppi follows Baana, supports direct/debug starts and retains normal diff
 test('Amos Rex courtyard has open combat lanes, solid landmarks and visible perimeter markers', () => {
   const map = kamppiSquareMap.create();
   assert.equal(map.canStandAt(map.spawn.x, map.spawn.z, .736), true);
-  assert.equal(map.name, 'Kamppi · Amos Rex');
+  assert.equal(map.name, 'Amos Rex');
   for (const [x, z] of [[0, -14], [0, -6], [8, 0], [12, -5], [-32, 19], [33, 19], [0, 26], [0, 35], [35, 52], [35.8, 27], [-37.4, 34.5], [-32.7, 34.5], [0, 61.5], [0, -39]]) {
     assert.equal(map.canStandAt(x, z, .736), true, `Open lane at ${x}, ${z}`);
   }
@@ -48,7 +48,14 @@ test('Amos Rex courtyard has open combat lanes, solid landmarks and visible peri
   for (const [x, z] of [[32, 49], [36, 49]]) {
     assert.equal(map.canStandAt(x, z, .736), false, `A replacement market stall occupies ${x}, ${z}`);
   }
-  assert.ok(map.root.getObjectByName('Amos Rex ice rink'));
+  const rink = map.root.getObjectByName('Amos Rex ice rink');
+  const square = map.root.getObjectByName('Narinkkatori granite square');
+  const rinkBounds = new THREE.Box3().setFromObject(rink);
+  const squareBounds = new THREE.Box3().setFromObject(square);
+  assert.ok(rinkBounds.min.x > squareBounds.min.x && rinkBounds.max.x < squareBounds.max.x
+    && rinkBounds.min.z > squareBounds.min.z && rinkBounds.max.z < squareBounds.max.z);
+  assert.ok(map.lineClear(-13, rink.position.z, rink.position.x, rink.position.z, .736), 'The rink gate opens onto the market aisle');
+  assert.ok(map.lineClear(-37.4, 27, -37.4, 42, .736), 'The previous rink footprint is open');
   for (const [x, z] of [[43, 0], [-43, 0], [0, -43], [0, 68.5]]) assert.equal(map.canStandAt(x, z, .736), false);
   map.dispose();
 });

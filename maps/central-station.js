@@ -7,9 +7,10 @@ import { buildStationStreet, STATION_TRAM_Z } from './station-street.js';
 import { addTree } from './vegetation.js';
 import { centralStation, kiasma, kiasmaFront, kiasmaRoof, oodi, postitalo, sanomatalo } from './station-landmarks.js';
 import { addChristmasDecorations } from './christmas-decor.js';
+import { addMarketStalls } from './market-stalls.js';
 
 export const centralStationMap = {
-  id: 'central-station', name: 'Central Station & Oodi',
+  id: 'central-station', name: 'Central Station',
   spawn: { x: 10, z: 24.5, heading: Math.PI },
   bounds: { minX: -39, maxX: 35, minZ: -47, maxZ: 30 },
   environment: { background: new THREE.Color('#abc9cb'), fog: new THREE.Fog('#abc9cb', 55, 134) },
@@ -168,10 +169,17 @@ function buildDistrict(root) {
     addTree(m, { x: -40 + i * 5.4, z: -54 - (i % 3) * 2.4, height: 5.5 + i % 4, radius: 2.1, variant: i });
   }
   root.add(m.finish({ vertexColors: true }));
+  addMarketStalls(root, 'Central Station square market', [
+    { x: -22, z: 18.2, color: '#577261' },
+    { x: 21.4, z: 24, color: '#a95147', facing: -1 },
+  ], obstacle);
   addChristmasDecorations(root, {
     colliders,
     wreaths: [[-11, 8.8], [21, 9.6], [-12, -15], [13, -13], [-22, -30], [7, -30]].map(([x, z]) => ({ x, y: 4.45, z })),
     groundFigures: {
+      cones: [[-28, 19, .98], [-13, 23, .85], [1, 20, 1.05], [24, 18.8, .95], [15.7, 9.2, .8],
+        [-25.5, 10.4, .86], [9, -32, .86], [-16, -35, .99], [-3, -23, .91]]
+        .map(([x, z, scale]) => ({ x, z, scale })),
       trees: [
         { x: -32, z: 10.3, scale: .78 }, { x: 26.5, z: 8, scale: .85 },
         { x: -19.2, z: -31.2, scale: .85 }, { x: 11.7, z: -31.8, scale: .73 },

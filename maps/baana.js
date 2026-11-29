@@ -124,6 +124,8 @@ function buildBaana(root) {
     addChristmasDecorations(group, {
       wreaths: [-5.92, 5.92].map(x => ({ x, y: 3.65, z: 0 })),
       groundFigures: {
+        cones: [[-7.43, -12, .7], [7.43, -.5, .77], [-7.43, 11, .69]]
+          .map(([x, z, scale]) => ({ x, y: 6.65, z, scale })),
         trees: [{ x: -7.43, y: 6.65, z: 3.35, scale: .56 }, { x: 7.43, y: 6.65, z: -13.7, scale: .5 }],
         deer: [
           { x: 7.43, y: 6.65, z: 3.65, scale: .64, rotationY: Math.PI / 2 },

@@ -13,7 +13,7 @@ const hidden = (x, z) => ({ x, z, jitter: .25 });
 
 export const kamppiSquareMap = {
   id: 'kamppi',
-  name: 'Kamppi · Amos Rex',
+  name: 'Amos Rex',
   spawn: { x: -20, z: 34, heading: Math.atan2(3, 1) },
   bounds: { minX: -43, maxX: 43, minZ: -43, maxZ: 68.5 },
   openingCameoRoute: [[-17, 28], [-19.2, 33]],
@@ -230,9 +230,8 @@ function buildKamppi(root) {
   }
   root.add(bikes.finish({ vertexColors: true })); propObstacle(-5.5, 12.5, 18.9, .8, 1.05);
 
-  // A compact public rink fills the west side of Amos Rex courtyard. Its open
-  // east gate faces the clock tower and the new player start.
-  const rinkX = -37.4, rinkZ = 34.5, rinkWidth = 8.8, rinkDepth = 13.2;
+  // Keep the east gate open to the aisle between the rink and the market.
+  const rinkX = -20.2, rinkZ = -13, rinkWidth = 10.4, rinkDepth = 8.2;
   const rinkLeft = rinkX - rinkWidth / 2, rinkRight = rinkX + rinkWidth / 2;
   const rinkNear = rinkZ - rinkDepth / 2, rinkFar = rinkZ + rinkDepth / 2;
   const ice = new THREE.Mesh(
@@ -266,17 +265,24 @@ function buildKamppi(root) {
   rink.box('#e9f3f1', rinkX, .045, rinkZ, .09, .012, rinkDepth - .7);
   rink.box('#d46a5c', rinkX, .047, rinkZ, rinkWidth - .7, .014, .08);
   rink.geometry('#f2fbf8', new THREE.TorusGeometry(1.05, .035, 6, 36).rotateX(Math.PI / 2).translate(rinkX, .055, rinkZ));
-  for (const x of [rinkX - 2.2, rinkX + 2.2]) for (const z of [rinkZ - 4.3, rinkZ + 4.3]) {
+  for (const x of [rinkX - 2.2, rinkX + 2.2]) for (const z of [rinkZ - 2.7, rinkZ + 2.7]) {
     rink.geometry('#f2fbf8', new THREE.TorusGeometry(.28, .025, 5, 18).rotateX(Math.PI / 2).translate(x, .055, z));
   }
   root.add(rink.finish({ vertexColors: true, roughness: .78 }));
 
-  // A few winter stalls sit along Narinkkatori's eastern edge, away from Amos Rex.
+  // Fill the eastern half of the usable square in rows. Keep the north–south
+  // spine at x=0 and the cross-square walk in front of Kasarmi open.
   const winterMarket = createSceneryModel('Narinkkatori winter market');
   const canopies = ['#b95345', '#557761', '#c59a4c', '#426b78'];
-  const marketStalls = [-23, -13.2, -3.8].map((z, index) => ({ x: 23.5, z, color: canopies[index] }));
-  for (const { x, z, color } of marketStalls) {
-    const facing = -1;
+  const marketRows = [
+    { z: -17, xs: [-7, 4.7, 15.8, 20.6, 25.5] },
+    { z: -11, xs: [-7, 4.7, 9.7, 20, 25] },
+    { z: -4.5, xs: [-7, 4.7, 9, 17.8, 24.3] },
+    { z: 1.2, xs: [4.7, 14, 19.6, 25.2] },
+  ];
+  const marketStalls = marketRows.flatMap(({ z, xs }, row) => xs.map((x, column) =>
+    ({ x, z, color: canopies[(row + column) % canopies.length], facing: column % 2 ? 1 : -1 })));
+  for (const { x, z, color, facing } of marketStalls) {
     winterMarket.box('#6b5039', x, .13, z, 3.35, .22, 3.85);
     winterMarket.box('#e9e3d5', x, .27, z, 3.42, .08, 3.92);
     for (const side of [-1, 1]) for (const end of [-1, 1]) {
@@ -303,10 +309,9 @@ function buildKamppi(root) {
   }
   root.add(winterMarket.finish({ vertexColors: true, roughness: .82 }));
 
-  const marketLights = [{
-    from: [23.5, 4.4, -25.3], to: [23.5, 4.4, -1.9], sag: .45, spacing: .75, lanternSpacing: 2.8, figureSpacing: 8,
-  }];
-  const rinkTree = { x: rinkX, z: rinkNear - 3.2, scale: .56 };
+  const marketLights = [7.2, 22.6].map(x => ({
+    from: [x, 4.4, -18.9], to: [x, 4.4, 3.2], sag: .45, spacing: .75, lanternSpacing: 2.8, figureSpacing: 8,
+  }));
 
   const bikeParking = createSceneryModel('Kamppi Narinkkatori bicycle parking');
   for (const z of [-17]) {
@@ -346,7 +351,10 @@ function buildKamppi(root) {
     colliders,
     wreaths: [-11, 11].flatMap(x => [-15, -8, 0, 6].map(z => ({ x, y: 5.05, z }))),
     groundFigures: {
-      trees: [{ x: -22, z: -3, scale: .62 }, rinkTree],
+      trees: [{ x: -22, z: -3, scale: .62 }],
+      cones: [[-25.5, -6, 1.03], [-17.5, -5.6, .82], [-2.9, -18, .83], [13, -1.7, .84],
+        [28, 3.5, .88], [-33, 28, 1.06], [7.7, 39.8, .98], [35, 39.5, .92]]
+        .map(([x, z, scale]) => ({ x, z, scale })),
       deer: [{ x: 22, z: -3, scale: .54, rotationY: Math.PI / 2 }],
     },
     strands: [

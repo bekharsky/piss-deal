@@ -245,7 +245,7 @@ test('ground holiday sculptures block movement on every arena', () => {
     ['harbor', [-9.3, -12.5], [-9.3, -10.5]],
     ['kamppi', [20, -3], [22, -3]],
     ['central-station', [-5.15, 23.5], [-5.15, 25.5]],
-    ['senate-square', [19, 2.5], [21, 2.5]],
+    ['senate-square', [7, 6.5], [9, 6.5]],
   ];
   for (const [id, [fromX, fromZ], [x, z]] of displays) {
     const map = maps.find(definition => definition.id === id).create();

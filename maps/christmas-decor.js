@@ -28,7 +28,7 @@ function addLitSegment(segments, bulbs, from, to, radius = .022, bulbSpacing = .
   for (let index = 0; index <= count; index++) bulbs.push(from.clone().lerp(to, index / count));
 }
 
-function addLitWirework(root, segments, bulbs, name, bulbRadius = .045) {
+function addLitWirework(root, segments, bulbs, name, bulbRadius = .045, bulbGeometry) {
   if (segments.length) {
     const wire = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(1, 1, 1, 5),
@@ -46,7 +46,7 @@ function addLitWirework(root, segments, bulbs, name, bulbRadius = .045) {
   }
   if (bulbs.length) {
     const lights = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(1, 6, 4),
+      bulbGeometry ?? new THREE.SphereGeometry(1, 6, 4),
       new THREE.MeshBasicMaterial({ color: '#ffe1a0', toneMapped: false }),
       bulbs.length,
     );
@@ -430,6 +430,36 @@ function addFigureCollider(colliders, figure, defaultScale, minX, maxX, halfZ, h
   colliders.push({ minX: center.x - width, maxX: center.x + width, minZ: center.z - depth, maxZ: center.z + depth, height: center.y });
 }
 
+function addLightCones(root, cones, colliders) {
+  if (!cones.length) return;
+  const wires = [], bulbs = [];
+  const bases = new THREE.InstancedMesh(new THREE.CylinderGeometry(.32, .74, .85, 9),
+    new THREE.MeshStandardMaterial({ color: '#b2aba0', roughness: .95 }), cones.length);
+  bases.name = 'Cone tree concrete bases';
+  const rotation = new THREE.Quaternion();
+  for (const [index, cone] of cones.entries()) {
+    const scale = cone.scale ?? 1;
+    const point = (x, y, z) => figurePoint(cone, [x, y, z], scale, 0);
+    setInstance(bases, index, point(0, .425, 0), rotation, new THREE.Vector3().setScalar(scale));
+    const tip = point(0, 5.15, 0), hub = point(0, 1.18, 0);
+    addSegment(wires, point(0, .8, 0), tip, .055 * scale);
+    const ring = Array.from({ length: 12 }, (_, i) => {
+      const angle = i * Math.PI / 6;
+      return point(.79 * Math.cos(angle), 1.18, .79 * Math.sin(angle));
+    });
+    for (const [i, end] of ring.entries()) {
+      addSegment(wires, end, ring[(i + 1) % ring.length], .027 * scale);
+      if (i % 3 === 0) addSegment(wires, hub, end, .022 * scale);
+      addLitSegment(wires, bulbs, end, tip, .011 * scale, .25 * scale);
+    }
+    addFigureCollider(colliders, cone, 1, -.8, .8, .8, 5.15);
+  }
+  bases.instanceMatrix.needsUpdate = true;
+  bases.receiveShadow = true;
+  root.add(bases);
+  addLitWirework(root, wires, bulbs, 'Cone Christmas trees', .042, new THREE.OctahedronGeometry(1));
+}
+
 function addGroundFigures(root, groundFigures, colliders) {
   const segments = [], bulbs = [], noses = [];
   for (const tree of groundFigures.trees ?? []) {
@@ -467,6 +497,7 @@ export function addChristmasDecorations(root, { strands = [], wreaths = [], lett
   addWireFigures(decorations, strands);
   addWireLetters(decorations, letters);
   addGroundFigures(decorations, groundFigures, colliders);
+  addLightCones(decorations, groundFigures.cones ?? [], colliders);
   addWreaths(decorations, wreaths);
   root.add(decorations);
   return decorations;
