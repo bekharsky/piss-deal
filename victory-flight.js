@@ -8,6 +8,7 @@ const REDUCED_REVEAL_TIME = 4.8;
 const SPARKS = 74;
 const TAIL = 3;
 const LIFETIME = 2.9;
+const FIREWORK_CYCLE = 7.05;
 const GOLD = '#ffc44e', RED = '#ff605a', MINT = '#5bffc0', BLUE = '#83b9ff', PINK = '#f78ded';
 
 // The shells fill the sky behind Helsinki Cathedral. Staggering each pair
@@ -79,8 +80,9 @@ function createFireworks() {
       let count = 0;
       for (const [shellIndex, [at, x, y, z, , radius]] of SHELLS.entries()) {
         if (reduced && shellIndex % 4 !== 0) continue;
-        const age = time - at;
-        if (age < 0 || age >= LIFETIME) continue;
+        if (time < at) continue;
+        const age = (time - at) % FIREWORK_CYCLE;
+        if (age >= LIFETIME) continue;
         const color = palette[shellIndex];
         for (const [index, direction] of directions.entries()) {
           if (reduced && index % 2) continue;
@@ -132,7 +134,9 @@ export function createVictoryFlight(scene, parts) {
   const revealTime = () => reduced ? REDUCED_REVEAL_TIME : REVEAL_TIME;
 
   function pose() {
-    const sceneTime = reduced ? elapsed * (REVEAL_TIME / REDUCED_REVEAL_TIME) : elapsed;
+    const sceneTime = reduced
+      ? Math.min(elapsed, REDUCED_REVEAL_TIME) * (REVEAL_TIME / REDUCED_REVEAL_TIME)
+      : elapsed;
     const rise = Math.min(5.75, Math.max(0, sceneTime - LAUNCH_TIME));
     sleigh.visible = rise < 5.75;
     sleigh.position.set(-.6 + .95 * rise + .76 * rise ** 2, .55 * rise + 1.42 * rise ** 2, 5.2 - 1.8 * rise - 1.88 * rise ** 2);
@@ -178,9 +182,8 @@ export function createVictoryFlight(scene, parts) {
     },
     update(dt) {
       if (!root.visible) return false;
-      const end = reduced ? 9 : 15;
-      if (elapsed >= end) return false;
-      elapsed = Math.min(end, elapsed + dt);
+      if (reduced && revealed) return false;
+      elapsed += dt;
       pose();
       if (revealed || elapsed < revealTime()) return false;
       revealed = true;

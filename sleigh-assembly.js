@@ -35,7 +35,6 @@ export function createSleighAssembly(parts, overlay) {
   const dummy = new THREE.Object3D();
   const partCenter = new THREE.Vector3();
   const label = overlay.querySelector('#assembly-part');
-  const status = overlay.querySelector('#assembly-status');
   const total = overlay.querySelector('#assembly-count');
   const award = overlay.querySelector('#assembly-award');
   const awardTotal = overlay.querySelector('#award-total');
@@ -56,8 +55,7 @@ export function createSleighAssembly(parts, overlay) {
     if (zoom !== camera.zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
     if (!attached && elapsed >= landing) {
       attached = true;
-      status.textContent = complete ? 'SLEIGH COMPLETE' : 'PART FITTED';
-      if (complete) label.textContent = 'Joulupukki’s sleigh';
+      if (complete) label.textContent = 'Sleigh complete';
       total.textContent = `${index + 1} / ${parts.length}`;
       overlay.classList.add('part-fitted');
     }
@@ -99,7 +97,6 @@ export function createSleighAssembly(parts, overlay) {
       turntable.updateMatrixWorld(true);
       new THREE.Box3().setFromObject(parts[index].model).getCenter(partCenter);
       label.textContent = parts[index].name;
-      status.textContent = 'PART FOUND';
       total.textContent = `${index} / ${parts.length}`;
       award.hidden = !points;
       if (points) {

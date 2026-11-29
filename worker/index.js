@@ -1,4 +1,5 @@
 import { renderScoreCard } from './share-card.js';
+import { listLeaderboardRuns, saveLeaderboardRun } from './leaderboard-runs.js';
 
 const GAME_PAGE_URL = 'https://bekharsky.github.io/piss-deal/';
 const ALLOWED_ORIGINS = new Set([
@@ -43,7 +44,7 @@ function cleanNickname(value) {
     .slice(0, MAX_NICKNAME_LENGTH).join('');
 }
 
-function isValidPlayerId(value) {
+function isValidRunId(value) {
   return typeof value === 'string'
     && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
@@ -192,19 +193,8 @@ export default {
 
     if (request.method === 'GET' && pathname === '/leaderboard') {
       try {
-        const result = await env.DB.prepare(
-          'SELECT nickname, score, wave, updated_at AS updatedAt FROM leaderboard ORDER BY score DESC, updated_at ASC, player_id ASC LIMIT 5'
-        ).all();
-        const playerId = new URL(request.url).searchParams.get('playerId');
-        const player = isValidPlayerId(playerId) ? await env.DB.prepare(`
-          SELECT nickname, score, wave, rank FROM (
-            SELECT player_id, nickname, score, wave,
-              ROW_NUMBER() OVER (ORDER BY score DESC, updated_at ASC, player_id ASC) AS rank
-            FROM leaderboard
-          ) AS ranked
-          WHERE player_id = ?
-        `).bind(playerId).first() : null;
-        return json({ entries: result.results ?? [], player }, 200, origin);
+        const runId = new URL(request.url).searchParams.get('runId');
+        return json(await listLeaderboardRuns(env.DB, isValidRunId(runId) ? runId.toLowerCase() : null), 200, origin);
       } catch {
         return json({ error: 'Leaderboard is temporarily unavailable' }, 503, origin);
       }
@@ -230,27 +220,19 @@ export default {
         return json({ error: 'Invalid JSON' }, 400, origin);
       }
 
-      const playerId = payload?.playerId;
+      const runId = payload?.runId;
       const nickname = cleanNickname(payload?.nickname);
       const score = payload?.score;
       const wave = payload?.wave;
-      if (!isValidPlayerId(playerId) || nickname.length < 2
+      if (!isValidRunId(runId) || Array.from(nickname).length < 2
         || !Number.isSafeInteger(score) || score < 0 || score > MAX_SCORE
         || !Number.isSafeInteger(wave) || wave < 1 || wave > MAX_WAVE) {
-        return json({ error: 'Invalid player score' }, 400, origin);
+        return json({ error: 'Invalid run score' }, 400, origin);
       }
 
       try {
-        const entry = await env.DB.prepare(`
-          INSERT INTO leaderboard (player_id, nickname, score, wave)
-          VALUES (?, ?, ?, ?)
-          ON CONFLICT(player_id) DO UPDATE SET
-            nickname = excluded.nickname,
-            score = MAX(leaderboard.score, excluded.score),
-            wave = CASE WHEN excluded.score > leaderboard.score THEN excluded.wave ELSE leaderboard.wave END,
-            updated_at = CASE WHEN excluded.score > leaderboard.score THEN excluded.updated_at ELSE leaderboard.updated_at END
-          RETURNING nickname, score, wave, updated_at AS updatedAt
-        `).bind(playerId, nickname, score, wave).first();
+        const entry = await saveLeaderboardRun(env.DB, { runId: runId.toLowerCase(), nickname, score, wave });
+        if (!entry) return json({ error: 'Run ID already has a different result' }, 409, origin);
         return json({ ok: true, entry }, 200, origin);
       } catch {
         return json({ error: 'Could not save score' }, 503, origin);

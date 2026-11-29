@@ -149,6 +149,7 @@ test('the final assembly gives the completed sleigh a full turn before departure
   const turntable = parts[0].model.parent;
   const angle = turntable.rotation.y;
   assert.ok(parts.every(({ model }) => model.visible && model.position.length() === 0));
+  assert.equal(fields.textContent, '6 / 6');
   assert.equal(assembly.update(3.8), false);
   assert.ok(turntable.rotation.y - angle > 6);
   assert.equal(assembly.update(.3), true);
@@ -188,6 +189,10 @@ test('Santa departs with the assembled sleigh, then reveals the result once with
     assert.ok(fireworks.geometry.drawRange.count > 0);
     assert.equal(flight.active, false);
     assert.equal(flight.update(.4), false);
+    for (let i = 0; i < 90; i++) {
+      assert.equal(flight.update(.25), false);
+      assert.ok(fireworks.geometry.drawRange.count > 0, 'Fireworks remain behind the results');
+    }
     flight.clear();
     assert.equal(flight.visible, false);
     flight.start(witness, reduced);

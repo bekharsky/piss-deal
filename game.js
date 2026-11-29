@@ -39,7 +39,6 @@ import { aimingUp, createSprayAim } from './spray-aim.js';
 import { createSprayTutorial } from './spray-tutorial.js';
 import { createLeaderboard } from './leaderboard.js';
 import { createVictoryFlight } from './victory-flight.js';
-import { createVictoryConfetti } from './victory-confetti.js';
 import { calculateDistrictScore, districtPaceSeconds } from './campaign-score.js';
 import { mountHolidayScreens } from './screen-ui.js';
 
@@ -64,7 +63,6 @@ const status = document.querySelector('#load-status');
 const startScreen = document.querySelector('#start-screen');
 const leaderboardScreen = document.querySelector('#leaderboard-screen');
 const leaderboardScore = document.querySelector('#leaderboard-score');
-const victoryConfetti = createVictoryConfetti(document.querySelector('#victory-confetti'));
 const startButton = document.querySelector('#start');
 const restartButton = document.querySelector('#restart');
 const restartPenaltyLabel = document.querySelector('#restart-penalty');
@@ -1267,6 +1265,7 @@ function finishIntro() {
 function startGame({ transition = false } = {}) {
   if (!player.model || !renderingReady) return;
   stopVictoryCelebration();
+  leaderboard.clearResult();
   playing = false;
   runnerArrival = 0;
   runnerCrash = 0;
@@ -1294,6 +1293,7 @@ function startGame({ transition = false } = {}) {
 function restartDistrict(index = restartTargetIndex ?? levelIndex) {
   if (!player.model || !renderingReady) return;
   stopVictoryCelebration();
+  leaderboard.clearResult();
   restartPenalty += RESTART_PENALTY;
   playing = false;
   runnerArrival = 0;
@@ -1336,7 +1336,6 @@ function clearArena() {
 
 function stopVictoryCelebration() {
   victoryFlight.clear();
-  victoryConfetti.clear();
   gameShell.classList.remove('victory-flight');
   leaderboardScreen.classList.remove('victory-result');
 }
@@ -1354,6 +1353,7 @@ function startVictoryDeparture() {
 
 function showVictoryPreview() {
   stopVictoryCelebration();
+  leaderboard.clearResult();
   leaderboardScreen.classList.add('hidden');
   bankedScore = 1797;
   foundParts = itinerary.length;
@@ -1370,10 +1370,7 @@ function showFinalLeaderboard(title = 'HIGH SCORES') {
   heading.textContent = title;
   leaderboardScore.textContent = score.toLocaleString();
   leaderboardScreen.classList.remove('hidden');
-  if (victoryFlight.visible) {
-    leaderboardScreen.classList.add('victory-result');
-    victoryConfetti.start(reducedMotion.matches);
-  }
+  leaderboardScreen.classList.toggle('victory-result', victoryFlight.visible);
   leaderboard.refresh();
   heading.focus({ preventScroll: true });
 }
