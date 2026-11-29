@@ -7,7 +7,9 @@ const CLIPS = {
   mumble: new URL('./assets/audio/cameo-mumble.mp3', import.meta.url),
   music: new URL('./assets/audio/run-amok.mp3', import.meta.url),
 };
-const MUSIC_VOLUME = .43;
+const MUSIC_VOLUME = .62;
+const DUCK_MUSIC_TO = .22;
+const VOICE_GAIN = .46;
 
 export function createGameAudio() {
   let context, master, music, noise;
@@ -156,13 +158,13 @@ export function createGameAudio() {
   function duckMusic(duration) {
     const now = context.currentTime;
     music.gain.cancelScheduledValues(now);
-    music.gain.setTargetAtTime(MUSIC_VOLUME * .65, now, .035);
+    music.gain.setTargetAtTime(DUCK_MUSIC_TO, now, .035);
     music.gain.setTargetAtTime(MUSIC_VOLUME, now + duration, .16);
   }
 
-  function gooseHiss(distance) {
+function gooseHiss(distance) {
     if (!ready() || context.currentTime < nextHiss) return;
-    const gain = 1 - Math.min(.3, distance * .025);
+    const gain = .42 + (1 - Math.min(.3, distance * .025)) * .28;
     if (playClip('gooseHiss', gain, .96 + Math.random() * .10)) {
       nextHiss = context.currentTime + .85;
       duckMusic(.55);
@@ -171,7 +173,7 @@ export function createGameAudio() {
 
   function gooseAttack() {
     if (!ready() || context.currentTime < nextHonk) return;
-    if (playClip('gooseAttack', 1.05, .98 + Math.random() * .08)) {
+    if (playClip('gooseAttack', .58, .98 + Math.random() * .08)) {
       nextHonk = context.currentTime + .4;
       duckMusic(.4);
     }
@@ -181,7 +183,7 @@ export function createGameAudio() {
     if (!ready()) return;
     const now = context.currentTime, attack = cue === 'attack';
     if (!attack && (now < nextGull || Math.random() > .5)) return;
-    if (playClip(attack ? 'gullAttack' : 'gullFlight', attack ? 1.95 : 1.25, .95 + Math.random() * .14)) {
+    if (playClip(attack ? 'gullAttack' : 'gullFlight', attack ? .62 : .52, .95 + Math.random() * .14)) {
       nextGull = now + 1.5;
       if (attack) duckMusic(.65);
     }
@@ -189,10 +191,18 @@ export function createGameAudio() {
 
   function chatter(voice) {
     if (!ready() || context.currentTime < nextVoice) return;
-    if (playClip(voice % 2 === 0 ? 'babble' : 'mumble', .76, .91 + (voice % 5) * .055)) {
-      nextVoice = context.currentTime + 1.15;
-      duckMusic(.85);
-    }
+    const isFemale = voice % 2 ===0;
+    const buffer = clips[isFemale ? 'babble' : 'mumble'];
+    if (!buffer) return false;
+    const source = context.createBufferSource(), gain = context.createGain();
+    source.buffer = buffer;
+    source.playbackRate.value = isFemale ?1.25 + (voice % 3) * .05 : .82 + (voice % 3) * .04;
+    gain.gain.value = VOICE_GAIN;
+    source.connect(gain).connect(master);
+    source.start();
+    nextVoice = context.currentTime +1.15;
+    duckMusic(.85);
+    return true;
   }
 
   function blip(hz, duration) {
@@ -201,3 +211,5 @@ export function createGameAudio() {
 
   return { setEnabled, unlock, setSpraying, update, gooseHiss, gooseAttack, gull, chatter, blip };
 }
+
+  

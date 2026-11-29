@@ -1,27 +1,27 @@
 import * as THREE from 'three';
 import { CAMEO_FACE_DATA } from './cameo-face-data.js';
 import { addPortraitFace, colored, grid, material, surface } from './portrait-face.js';
-import { addLePenHair } from './lepen-hair.js';
-import { refineFaceRelief } from './orpo-relief.js';
+import { addNelpeHair } from './nelpe-hair.js';
+import { refineFaceRelief } from './poro-relief.js';
 
 const smooth=THREE.MathUtils.smoothstep, lerp=THREE.MathUtils.lerp, tau=Math.PI*2;
 const palette=(skin,base,rose,shade,brow,upperLip,lowerLip,iris)=>({
   skin,base,rose,shade,brow,upperLip,lowerLip,iris,browTaper:true,irisScale:1.08,
 });
 const styles={
-  lepen:{
+  nelpe:{
     palette:{...palette('#e6bca1','#e9c3aa','#d39b8c','#b69a90','#806955','#a87571','#c58b81','#758591'),backDepth:.27},
     width:.98, age:.81,
   },
-  stubb:{
+  bbstu:{
     palette:palette('#e6b79c','#e7bca3','#ca9788','#bb9789','#756452','#9d635f','#ba8277','#607c89'),
     hair:['#595144','#b5a991'], crown:.149, sweep:.051, depth:.37, width:1.04, age:.58,
   },
-  macron:{
+  cnmroa:{
     palette:palette('#e3b69f','#e5baa1','#c99280','#ba9689','#58463d','#a06962','#ba8278','#617f8b'),
     hair:['#3d3634','#796251'], crown:.16, sweep:.045, depth:.359, width:.91, age:.46,
   },
-  merz:{
+  rezm:{
     palette:palette('#e6bdab','#e5bcaa','#d59a8e','#bb9890','#87776b','#986963','#ba827a','#60818c'),
     hair:['#8f877f','#d2c6b6'], crown:.154, sweep:0, depth:.36, width:.94, age:1.04,
   },
@@ -41,21 +41,21 @@ function fittedPoints(kind, style) {
     const brow=g(eyeX,eyeY+.110,.122,.056);
     const cheek=g(.193,-.095,.093,.106);
     const top=smooth(y,.19,.385);
-    const drop=kind==='macron'?.046+.023*Math.cos(18*x+.8):kind==='stubb'?.032+.019*Math.sin(12*x):0;
+    const drop=kind==='cnmroa'?.046+.023*Math.cos(18*x+.8):kind==='bbstu'?.032+.019*Math.sin(12*x):0;
     y-=drop*top;
     const gap=source[13][1]-source[14][1];
     if(gap>.027) {
-      const closure=kind==='stubb'?.40:.16;
+      const closure=kind==='bbstu'?.40:.16;
       y+=gap*closure*smooth(mouthY-y,0,gap)*g(.015,mouthY-.041,.154,.118);
     }
     const lip=g(.045,mouthY,.132,.065);
     switch(kind) {
-      case 'lepen': return new THREE.Vector3(x*(1+.035*smooth(-y,.16,.40)),
+      case 'nelpe': return new THREE.Vector3(x*(1+.035*smooth(-y,.16,.40)),
         y-.033*brow+.016*g(.13,mouthY,.053,.042),z+.028*cheek-.053*smooth(y,.26,.385));
-      case 'stubb': return new THREE.Vector3(x*(1+.10*lip), y-.021*brow+.009*cheek, z+.032*cheek+.017*g(.035,-.385,.10,.08));
-      case 'macron': return new THREE.Vector3(x*(1-.05*smooth(-y,.20,.46)),y-.020*brow+.012*g(.131,-.22,.050,.047),
+      case 'bbstu': return new THREE.Vector3(x*(1+.10*lip), y-.021*brow+.009*cheek, z+.032*cheek+.017*g(.035,-.385,.10,.08));
+      case 'cnmroa': return new THREE.Vector3(x*(1-.05*smooth(-y,.20,.46)),y-.020*brow+.012*g(.131,-.22,.050,.047),
         z*.94+.021*cheek+.018*g(.04,-.37,.115,.056));
-      case 'merz': return new THREE.Vector3(x*(1-.055*smooth(-y,.20,.44)),y-.026*brow,
+      case 'rezm': return new THREE.Vector3(x*(1-.055*smooth(-y,.20,.44)),y-.026*brow,
         z+.023*g(.012,-.084,.036,.085)+.021*cheek);
     }
   });
@@ -66,7 +66,7 @@ function fittedPoints(kind, style) {
 function scalp(head,oval,kind,style) {
   const skin=new THREE.Color(style.palette.base), shadow=new THREE.Color(style.hair[0]);
   const highlight=new THREE.Color(style.hair[1]);
-  const bald=kind==='merz';
+  const bald=kind==='rezm';
   const borderCurve=new THREE.CatmullRomCurve3(oval,true);
   const cap=grid(32,oval.length*4,(u,v)=>{
     const f=u*oval.length,i=Math.floor(f)%oval.length;
@@ -76,13 +76,13 @@ function scalp(head,oval,kind,style) {
     const upper=smooth(Math.cos(tau*u),-.16,.98), temple=smooth(Math.abs(edge.x),.12,.28);
     const side=Math.sin(u*tau);
     const poleFade=1-smooth(v,.70,1);
-    const flow=(kind==='macron'? 2.8 : 4.7)*v;
+    const flow=(kind==='cnmroa'? 2.8 : 4.7)*v;
     const strand=28*u+flow*v+.6*Math.sin(2*tau*u+4*v);
     const ridge=.5+.5*Math.cos(tau*strand)*poleFade;
     const lock=Math.sin(2*tau*u+13*v+2*Math.sin(2*tau*u))*poleFade;
-    const wave=kind==='macron'?Math.sin(5*tau*u+11*v)*Math.sin(18*v-2*tau*u):0;
+    const wave=kind==='cnmroa'?Math.sin(5*tau*u+11*v)*Math.sin(18*v-2*tau*u):0;
     const quiff=style.sweep*upper*upper*Math.sin(Math.PI*Math.min(1,v*1.7))*(1-.38*side);
-    const fringe=upper**2*Math.sin(Math.PI*Math.min(1,v/.43))*(kind==='stubb'?.028:0);
+    const fringe=upper**2*Math.sin(Math.PI*Math.min(1,v/.43))*(kind==='bbstu'?.028:0);
     const x=edge.x*c**.79+side*.032*bow-style.sweep*.87*bow*upper-fringe*.54;
     const y=edge.y*c**.78+.040*s+style.crown*bow*upper+quiff*.36;
     const z=edge.z*c*c-style.depth*s+quiff+fringe;
@@ -126,7 +126,7 @@ function scalp(head,oval,kind,style) {
 function ears(head,points,kind,style) {
   const light=new THREE.Color(style.palette.skin), dark=new THREE.Color(style.palette.rose);
   for(const side of [-1,1]) {
-    const edge=points[side<0?234:454], large=kind==='merz'?1.18:1;
+    const edge=points[side<0?234:454], large=kind==='rezm'?1.18:1;
     const ear=grid(10,28,(u,v)=>{
       const a=tau*u,r=Math.sin(v*Math.PI/2),h=Math.cos(a)*r;
       const ridge=Math.exp(-(((r-.78)/.16)**2));
@@ -139,8 +139,8 @@ function ears(head,points,kind,style) {
 }
 
 function frames(head,points,kind) {
-  const aviator=kind==='macron';
-  const dark=material(aviator?'#807464':kind==='merz'?'#25303b':'#473c34');
+  const aviator=kind==='cnmroa';
+  const dark=material(aviator?'#807464':kind==='rezm'?'#25303b':'#473c34');
   if(aviator) {dark.metalness=.50;dark.roughness=.32;}
   const glass=aviator?new THREE.MeshStandardMaterial({
     vertexColors:true, roughness:.23, metalness:.20, side:THREE.DoubleSide
@@ -154,8 +154,8 @@ function frames(head,points,kind) {
   const inner=[], upperBridge=[];
   for(const side of [-1,1]){
     const [a,b]=side<0?[33,133]:[263,362],eye=points[a].clone().lerp(points[b],.50);
-    const wide=aviator?.131:kind==='merz'?.106:.118;
-    const high=aviator?.094:kind==='merz'?.070:.078;
+    const wide=aviator?.131:kind==='rezm'?.106:.118;
+    const high=aviator?.094:kind==='rezm'?.070:.078;
     function lensPoint(phi,radius=1) {
       const h=Math.sin(phi),w=Math.cos(phi);
       const x=eye.x+(aviator?side*.008:0)+side*radius*wide*w*(1+(aviator?.16:.10)*h);
@@ -175,7 +175,7 @@ function frames(head,points,kind) {
       surface(head,'Smoke-blue sunglass lens',lens.positions,lens.indices,glass,lens.colors);
       upperBridge.push(rim[15]);
     }
-    rod(rim,aviator?.0047:kind==='merz'?.0082:.0057,true);
+    rod(rim,aviator?.0047:kind==='rezm'?.0082:.0057,true);
     inner.push(rim[17]);
     const ear=points[side<0?234:454];
     rod([rim[4],vec(ear.x*.94,eye.y+.024,.055),vec(ear.x+side*.023,ear.y+.069,ear.z+.047),vec(ear.x+side*.029,ear.y+.016,ear.z-.016)],.006);
@@ -202,7 +202,7 @@ function smile(head,points,coverage) {
 export function createStatesmanPortrait(kind) {
   const style=styles[kind], points=fittedPoints(kind,style),head=new THREE.Group();
   head.position.y=2.77;
-  const makeScalp=kind==='lepen'?undefined:(parent,oval)=>scalp(parent,oval,kind,style);
+  const makeScalp=kind==='nelpe'?undefined:(parent,oval)=>scalp(parent,oval,kind,style);
   addPortraitFace(head,points,style.palette,makeScalp);
   const mouth=points[61],yEye=(points[33].y+points[133].y)*.5;
   const relief=(x,y)=>{
@@ -222,11 +222,11 @@ export function createStatesmanPortrait(kind) {
       beard:.35*g(.11,-.34,.19,.10)};
   };
   refineFaceRelief(head.getObjectByName('Continuous face and lips'),relief);
-  if(kind==='lepen') addLePenHair(head);
+  if (kind==='nelpe') addNelpeHair(head);
   else ears(head,points,kind,style);
-  if(kind==='stubb'||kind==='merz'||kind==='macron') frames(head,points,kind);
-  if(kind==='stubb'||kind==='merz') {
-    smile(head,points,kind==='stubb'?.73:.62);
+  if(kind==='bbstu'||kind==='rezm'||kind==='cnmroa') frames(head,points,kind);
+  if(kind==='bbstu'||kind==='rezm') {
+    smile(head,points,kind==='bbstu'?.73:.62);
   }
   return head;
 }

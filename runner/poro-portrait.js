@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CAMEO_FACE_DATA } from './cameo-face-data.js';
-import { refineOrpoFace } from './orpo-relief.js';
+import { refineOrpoFace } from './poro-relief.js';
 import { addPortraitFace, grid, surface, colored, material } from './portrait-face.js';
 
 const smooth = THREE.MathUtils.smoothstep;
@@ -12,7 +12,7 @@ const palette = {
 };
 
 function fittedFace() {
-  return CAMEO_FACE_DATA.orpo.slice(0,468).map(([x,worldY,z])=>{
+  return CAMEO_FACE_DATA.poro.slice(0,468).map(([x,worldY,z])=>{
     const y=worldY-2.77, side=Math.abs(x);
     const relief=(cx,cy,w,h)=>Math.exp(-(((side-cx)/w)**2+((y-cy)/h)**2));
     const cheek=relief(.205,-.11,.115,.085);

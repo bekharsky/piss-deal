@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { CAMEO_LOOKS } from './cameo-roster.js';
-import { createMarinPortrait } from './marin-portrait.js';
-import { createOrpoPortrait } from './orpo-portrait.js';
-import { createPurraPortrait } from './purra-portrait.js';
+import { createMarinPortrait } from './rimna-portrait.js';
+import { createOrpoPortrait } from './poro-portrait.js';
+import { createPurraPortrait } from './rrapu-portrait.js';
 import { createStatesmanPortrait } from './statesmen-portraits.js';
 
 const portraits = {
-  purra: createPurraPortrait, orpo: createOrpoPortrait, marin: createMarinPortrait,
-  stubb: createStatesmanPortrait, lepen: createStatesmanPortrait,
-  macron: createStatesmanPortrait, merz: createStatesmanPortrait,
+  rrapu: createPurraPortrait, poro: createOrpoPortrait, rimna: createMarinPortrait,
+  bbstu: createStatesmanPortrait, nelpe: createStatesmanPortrait,
+  cnmroa: createStatesmanPortrait, rezm: createStatesmanPortrait,
 };
 
 export function createCameoHead(kind) {

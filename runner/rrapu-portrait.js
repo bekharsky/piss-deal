@@ -45,7 +45,7 @@ function addBob(head) {
 export function createPurraPortrait() {
   const head=new THREE.Group();
   head.position.y=2.77;
-  const points=CAMEO_FACE_DATA.purra.slice(0,468).map(([x,worldY,z])=>{
+  const points=CAMEO_FACE_DATA.rrapu.slice(0,468).map(([x,worldY,z])=>{
     const y=worldY-2.77;
     const gaussian=(cx,cy,w,h)=>Math.exp(-(((Math.abs(x)-cx)/w)**2+((y-cy)/h)**2));
     const cheek=gaussian(.19,-.10,.09,.10);

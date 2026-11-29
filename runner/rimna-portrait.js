@@ -12,7 +12,7 @@ const palette = {
 };
 
 function fittedFace() {
-  const fitted=CAMEO_FACE_DATA.marin.slice(0,468).map(([x,worldY,z])=>{
+  const fitted=CAMEO_FACE_DATA.rimna.slice(0,468).map(([x,worldY,z])=>{
     const y=worldY-2.77, side=Math.abs(x);
     const falloff=(cx,cy,w,h)=>Math.exp(-(((side-cx)/w)**2+((y-cy)/h)**2));
     const cheek=falloff(.175,-.073,.095,.076);

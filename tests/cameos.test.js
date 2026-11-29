@@ -18,7 +18,7 @@ const { createCameoModel, animateCameo } = await import('../runner/cameo-models.
 const seeded = seed => () => ((seed = seed * 16807 % 2147483647) - 1) / 2147483646;
 
 test('campaign cameo roster includes the seven retained characters', () => {
-  assert.deepEqual(CAMEO_KINDS, ['purra', 'orpo', 'marin', 'stubb', 'macron', 'merz', 'lepen']);
+  assert.deepEqual(CAMEO_KINDS, ['rrapu', 'poro', 'rimna', 'bbstu', 'cnmroa', 'rezm', 'nelpe']);
 });
 
 test('both runner maps vary the roadside roster across seeds and agree across frame rates', () => {
@@ -167,7 +167,7 @@ test('the 3D head, neck and jacket overlap through the running cycle', () => {
 
 test('shirt, tie, lapels and buttons sit flush on the two suits', () => {
   const ray = new THREE.Raycaster(), origin = new THREE.Vector3(), front = new THREE.Vector3(0, 0, -1);
-  for (const kind of ['orpo', 'stubb']) {
+  for (const kind of ['poro', 'bbstu']) {
     const model = createCameoModel(kind);
     const jacket = model.children[0];
     model.updateMatrixWorld(true);
@@ -211,7 +211,7 @@ test('runner passers-by are harmless and run away from the first splash', () => 
 });
 
 test('a stumbling jogger stays on the ground as the road scrolls, then runs to the shoulder', () => {
-  const { run, agent } = encounter('purra', 0, { length: 60 });
+  const { run, agent } = encounter('rrapu', 0, { length: 60 });
   agent.progress = 48;
   agent.age = 0;
   agent.tripAt = .1;
@@ -227,7 +227,7 @@ test('a stumbling jogger stays on the ground as the road scrolls, then runs to t
 });
 
 test('harmless runner cameos cannot absorb the damage from a bicycle in the same frame', () => {
-  const { run } = encounter('purra');
+  const { run } = encounter('rrapu');
   run.state.traffic.push({ id: -2, kind: 'bike', lane: 1, progress: 5, speed: 5.2, alive: true, hit: false, passed: false });
   assert.equal(run.update(.5).hits, 1);
 });
@@ -271,16 +271,16 @@ test('runner hazards fade per spawn, with crossing traffic visible before it rea
 test('pooled cameo animates without new resources, keeps hit flashes local and resets when a slot changes kind', () => {
   const root = new THREE.Group(), renderer = createRunnerTraffic(root, 'Test', baanaMap.runner);
   const state = { distance: 0, elapsed: .1, speed: 9, traffic: [
-    { id: 1, kind: 'purra', color: 'red', lane: 0, progress: 10, speed: 5, hitUntil: 1, age: 0 },
+    { id: 1, kind: 'rrapu', color: 'red', lane: 0, progress: 10, speed: 5, hitUntil: 1, age: 0 },
     { id: 2, kind: 'bike', color: 'red', lane: 1, progress: 10, speed: 5 },
   ] };
   const resources = new Set();
   root.traverse(node => { if (node.geometry) resources.add(node.geometry); for (const material of [node.material].flat().filter(Boolean)) resources.add(material); });
   renderer.update(state);
   const slots = root.children.filter(node => node.name === 'Test traffic');
-  const cameo = slots[0].children[0], leg = cameo.getObjectByName('Purra leg -1');
+  const cameo = slots[0].children[0], leg = cameo.getObjectByName('Rrapu leg -1');
   const originalRotation = leg.rotation.x;
-  const coat = cameo.getObjectByName('Purra body').children[0].material;
+  const coat = cameo.getObjectByName('Rrapu body').children[0].material;
   assert.equal(coat.emissiveIntensity, .7);
   assert.equal(coat.opacity, 0);
   assert.equal(slots[1].children[0].children[0].children[0].material.emissiveIntensity, 0);
@@ -306,7 +306,7 @@ test('pooled cameo animates without new resources, keeps hit flashes local and r
   assert.equal(slots[0].visible, false);
   assert.equal(slots[1].visible, true);
   assert.equal(slots[1].children[0], survivingBike);
-  state.traffic.push({ id: 4, kind: 'purra', lane: 2, progress: 12, age: 1 });
+  state.traffic.push({ id: 4, kind: 'rrapu', lane: 2, progress: 12, age: 1 });
   renderer.update(state);
   assert.equal(slots[0].children[0], cameo, 'A returning cameo reuses its rig');
   const disposals = new Map();

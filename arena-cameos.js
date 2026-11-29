@@ -22,7 +22,7 @@ export function createArenaCameos(scene, world, random = Math.random) {
     const root = new THREE.Group(), model = createTrafficModel(kind, 'cameo');
     root.name = `Civilian: ${kind}`; root.add(model); root.visible = false; group.add(root);
     const materials = prepareFadingMaterials(model);
-    return { kind, civilian: true, root, model, materials, size: .55, radius: WALK_CLEARANCE, hitHeight: kind === 'stubb' ? 1.6 : 1.45,
+    return { kind, civilian: true, root, model, materials, size: .55, radius: WALK_CLEARANCE, hitHeight: kind === 'bbstu' ? 1.6 : 1.45,
       speed: 2.65 + (index % 4) * .12, standoff: 2.12 + (index % 4) * .24, linger: 1.9 + (index % 5) * .18, alive: false };
   });
   let disposed = false, running = false, untilArrival = FIRST_ARRIVAL_DELAY;

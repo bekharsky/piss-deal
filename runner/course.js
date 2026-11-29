@@ -33,7 +33,7 @@ const PROFILES = {
   scooter: { halfLength: .95, width: 1.05, depth: 1.65, size: .7, hitHeight: 1.2 },
   goose: { halfLength: .9, width: .85, depth: 1.35, size: .58, hitHeight: .78 },
   ...Object.fromEntries(CAMEO_KINDS.map(kind => [kind, { halfLength: .6, width: .9, depth: 1.65, size: .7, hitHeight: 1.45 }])),
-  stubb: { halfLength: .6, width: .9, depth: 1.65, size: .7, hitHeight: 1.6 },
+  bbstu: { halfLength: .6, width: .9, depth: 1.65, size: .7, hitHeight: 1.6 },
   cone: { halfLength: .6, width: 1.05, depth: 1.65, size: .55, hitHeight: .55 },
   tractor: { halfLength: 1.9, width: 1.65, depth: 2.4, size: 1.1, hitHeight: 1.2 },
   barrier: { halfLength: .6, width: 1.65, depth: 1.4, size: 1.1, hitHeight: .7 },

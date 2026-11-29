@@ -29,7 +29,7 @@ function fixture({ start = true } = {}) {
 
 test('passers-by walk towards the square and stay calm close to the player', () => {
   const { player, cameos } = fixture();
-  assert.deepEqual(cameos.actors.map(actor => actor.kind), ['purra']);
+  assert.deepEqual(cameos.actors.map(actor => actor.kind), ['rrapu']);
   const walker = cameos.actors[0];
   player.z = -4;
   const plans = [], enemies = [];

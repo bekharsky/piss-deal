@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { colored, grid, surface } from './portrait-face.js';
 
-export function addLePenHair(head) {
+export function addNelpeHair(head) {
   const root=new THREE.Color('#a28b71'), gold=new THREE.Color('#dcc598'), tip=new THREE.Color('#e9d8b5');
   const rows=32,columns=96;
   const smoothCrown=y=>THREE.MathUtils.smoothstep(y,.17,.32);

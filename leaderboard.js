@@ -140,11 +140,16 @@ export function createLeaderboard({ nameInput, list, listStatus, submitStatus, r
   }
 
   function submit(score, wave) {
+    const floorScore = Math.max(0, Math.floor(Number(score) || 0));
+    if (floorScore <= 0) {
+      clear();
+      return Promise.resolve();
+    }
     clear();
     lastSubmission = {
       runId: newRunId(),
       nickname: saveNickname(),
-      score: Math.max(0, Math.floor(Number(score) || 0)),
+      score: floorScore,
       wave: Math.max(1, Math.floor(Number(wave) || 1)),
     };
     return send(lastSubmission);
