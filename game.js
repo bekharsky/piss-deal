@@ -63,6 +63,7 @@ const status = document.querySelector('#load-status');
 const startScreen = document.querySelector('#start-screen');
 const leaderboardScreen = document.querySelector('#leaderboard-screen');
 const leaderboardScore = document.querySelector('#leaderboard-score');
+const shareScoreButton = document.querySelector('#share-score');
 const startButton = document.querySelector('#start');
 const restartButton = document.querySelector('#restart');
 const restartPenaltyLabel = document.querySelector('#restart-penalty');
@@ -143,7 +144,7 @@ const soundButtons = document.querySelectorAll('[data-toggle-sound]');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const query = new URLSearchParams(window.location.search);
 const debugMaps = query.get('debug') === 'maps';
-const victoryPreview = import.meta.env.DEV && query.get('demo') === 'victory';
+const autoPlayOutro = import.meta.env.DEV && query.get('demo') === 'victory';
 const mouseSupported = window.matchMedia('(any-pointer: fine)').matches;
 const aimRay = new THREE.Raycaster();
 const aimScreen = new THREE.Vector2();
@@ -366,7 +367,7 @@ let levelIndex = 0;
 bindShareButtons({
   gameButton: document.querySelector('#share-game'),
   gameStatus: document.querySelector('#share-game-status'),
-  scoreButton: document.querySelector('#share-score'),
+  scoreButton: shareScoreButton,
   scoreStatus: document.querySelector('#share-score-status'),
   getResult: () => ({
     nickname: document.querySelector('#player-name').value.trim() || 'Bad Bad Boy',
@@ -378,6 +379,7 @@ let foundParts = 0;
 let intro = null;
 let introLoading = false;
 let introSeen = false;
+let previewingOutro = false;
 const FINISH_HOLD = .85;
 const CRASH_HOLD = .45;
 let runnerArrival = 0;
@@ -536,26 +538,37 @@ function syncLevelUI() {
 
 if (debugMaps) {
   startScreen.classList.add('map-debug');
+  const entries = [
+    { id: 'intro', name: 'Intro', play() { prepareDebugCutscene(); playIntro(); } },
+    ...maps.map(map => ({
+      id: map.id,
+      name: map.name,
+      play() {
+        itinerary = mapOrder(map.id);
+        startGame();
+      },
+    })),
+    { id: 'outro', name: 'Outro', play() { prepareDebugCutscene(); showVictoryPreview(); } },
+  ];
   for (const picker of document.querySelectorAll('[data-debug-maps]')) {
     picker.hidden = false;
     const title = document.createElement('h3');
-    title.textContent = 'MAPS';
+    title.textContent = 'DEBUG MAPS';
     picker.append(title);
-    for (const map of maps) {
+    for (const entry of entries) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'debug-map-button';
-      button.dataset.debugMap = map.id;
-      button.setAttribute('aria-label', `Play ${map.name}`);
+      button.dataset.debugMap = entry.id;
+      button.setAttribute('aria-label', `Play ${entry.name}`);
       button.disabled = true;
-      const name = document.createElement('strong'), id = document.createElement('small');
-      name.textContent = map.name; id.textContent = map.id;
-      button.append(name, id);
+      const name = document.createElement('strong');
+      name.textContent = entry.name;
+      button.append(name);
       button.addEventListener('click', () => {
-        if (!renderingReady) return;
-        itinerary = mapOrder(map.id);
+        if (!renderingReady || introLoading) return;
         if (pauseDialog.open) pauseDialog.close();
-        startGame();
+        entry.play();
       });
       picker.append(button);
     }
@@ -602,7 +615,7 @@ async function loadModels() {
     for (const button of document.querySelectorAll('[data-debug-map]')) button.disabled = false;
     const initialButton = debugMaps ? startScreen.querySelector('[data-debug-map]') : startButton;
     if (!pauseDialog.open && [document.body, canvas].includes(document.activeElement)) initialButton.focus({ preventScroll: true });
-    if (victoryPreview) showVictoryPreview();
+    if (autoPlayOutro) showVictoryPreview();
     window.dispatchEvent(new Event('game:ready'));
   } catch (error) {
     console.error('Could not load game models:', error);
@@ -1214,20 +1227,24 @@ function placePlayerAtSpawn(menuPreview = false) {
 }
 
 function frameMenuPreview() {
-  if (!showSenatePreview || world.id !== 'senate-square') return;
+  if ((!showSenatePreview && !debugMaps) || world.id !== 'senate-square') return;
   const wide = canvas.clientWidth >= 900;
   const portrait = canvas.clientHeight > canvas.clientWidth;
   camera.position.set(wide ? -22 : -9, 18, 35);
   camera.lookAt(wide ? -20 : -2, portrait ? -6 : 7, -27);
 }
 
-async function playFromMenu() {
+function playFromMenu() {
   if (!player.model || !renderingReady || intro || introLoading || !missionScreen.hidden) return;
   if (introSeen || debugMaps || query.has('map')) {
     startGame();
     return;
   }
   introSeen = true;
+  playIntro();
+}
+
+async function playIntro() {
   introLoading = true;
   try {
     const { createSleighIntro } = await import('./sleigh-intro.js');
@@ -1257,6 +1274,10 @@ function finishIntro() {
   intro = null;
   introOverlay.hidden = true;
   gameShell.classList.remove('intro-playing');
+  if (debugMaps) {
+    showDebugPicker('intro');
+    return;
+  }
   startScreen.classList.add('hidden');
   missionScreen.hidden = false;
   beginSearch.focus({ preventScroll: true });
@@ -1264,6 +1285,7 @@ function finishIntro() {
 
 function startGame({ transition = false } = {}) {
   if (!player.model || !renderingReady) return;
+  previewingOutro = false;
   stopVictoryCelebration();
   leaderboard.clearResult();
   playing = false;
@@ -1340,6 +1362,30 @@ function stopVictoryCelebration() {
   leaderboardScreen.classList.remove('victory-result');
 }
 
+function prepareDebugCutscene() {
+  playing = false;
+  runnerArrival = runnerCrash = 0;
+  mapTransition.cancel();
+  finishMapTransition();
+  sleighAssembly.clear();
+  gameShell.classList.remove('sleigh-assembling');
+  clearArena();
+}
+
+function showDebugPicker(previousEntry) {
+  previewingOutro = false;
+  stopVictoryCelebration();
+  leaderboardScreen.classList.add('hidden');
+  world.activate('senate-square');
+  world.reset();
+  setDistrictWeather();
+  placePlayerAtSpawn(true);
+  frameMenuPreview();
+  syncLevelUI();
+  startScreen.classList.remove('hidden');
+  startScreen.querySelector(`[data-debug-map="${previousEntry}"]`).focus();
+}
+
 function startVictoryDeparture() {
   clearArena();
   world.activate('senate-square');
@@ -1352,6 +1398,7 @@ function startVictoryDeparture() {
 }
 
 function showVictoryPreview() {
+  previewingOutro = true;
   stopVictoryCelebration();
   leaderboard.clearResult();
   leaderboardScreen.classList.add('hidden');
@@ -1390,11 +1437,13 @@ function endGame(won = false, { crashed = false } = {}) {
   player.model.material.opacity = 1;
   player.model.material.transparent = false;
   restartTargetIndex = won ? null : levelIndex;
-  restartButton.textContent = won ? (victoryPreview ? 'REPLAY FINALE' : 'RESTART GAME') : 'RESTART LEVEL';
+  restartButton.textContent = won ? (previewingOutro ? 'REPLAY FINALE' : 'RESTART GAME') : 'RESTART LEVEL';
   restartPenaltyLabel.textContent = `−${RESTART_PENALTY} SCORE`;
   restartPenaltyLabel.hidden = won;
-  resetCampaignButton.hidden = won;
-  if (!victoryPreview) leaderboard.submit(score, levelIndex + 1);
+  resetCampaignButton.hidden = won && !(debugMaps && previewingOutro);
+  resetCampaignButton.textContent = previewingOutro ? 'DEBUG MAPS' : 'RESTART GAME';
+  shareScoreButton.disabled = debugMaps && previewingOutro;
+  if (!previewingOutro) leaderboard.submit(score, levelIndex + 1);
   if (won) startVictoryDeparture();
   else showFinalLeaderboard(crashed ? 'CRASHED' : 'WASTED');
   blip(won ? 1046 : 80, .25);
@@ -1475,7 +1524,7 @@ document.querySelector('#pause-game').addEventListener('click', pauseGame);
 pauseDialog.addEventListener('close', () => {
   frameClock.reset();
   resetInput();
-  (playing ? canvas : startButton).focus({ preventScroll: true });
+  if (playing) canvas.focus({ preventScroll: true });
   syncMouseAim();
 });
 pauseDialog.querySelector('form').addEventListener('submit', event => {
@@ -1562,11 +1611,14 @@ startOver.addEventListener('click', () => {
   startGame({ transition: true });
 });
 restartButton.addEventListener('click', () => {
-  if (victoryPreview) showVictoryPreview();
+  if (previewingOutro) showVictoryPreview();
   else if (restartTargetIndex !== null) restartDistrict(restartTargetIndex);
   else startGame();
 });
-resetCampaignButton.addEventListener('click', () => startGame({ transition: true }));
+resetCampaignButton.addEventListener('click', () => {
+  if (previewingOutro) showDebugPicker('outro');
+  else startGame({ transition: true });
+});
 function syncSound() {
   for (const button of soundButtons) {
     button.setAttribute('aria-pressed', String(soundEnabled));
