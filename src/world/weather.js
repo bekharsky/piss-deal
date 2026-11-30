@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 
 const conditions = {
-  celebration: { horizon: '#334967', sky: '#111d3d', cloud: '#54627c', sun: '#ffe0bd', fill: '#bfd8ff', bounce: '#6e627a', direct: 2.15, ambient: 1.65, shadow: .72, near: 45, far: 145 },
-  clear: { horizon: '#d7dbcc', sky: '#5893ad', cloud: '#fff0d4', sun: '#ffe3b8', fill: '#c4e0ea', bounce: '#b58a76', direct: 2.7, ambient: 1.85, shadow: .83, near: 44, far: 134 },
-  rain: { horizon: '#99b0b7', sky: '#40586d', cloud: '#738793', sun: '#d1e2f4', fill: '#ccdfec', bounce: '#967e79', direct: 1.05, ambient: 2.15, shadow: .45, near: 30, far: 100 },
-  snow: { horizon: '#d4dfe2', sky: '#899bb8', cloud: '#eef0ec', sun: '#ffead7', fill: '#dae5ff', bounce: '#c8c8c2', direct: 1.45, ambient: 2.05, shadow: .55, near: 26, far: 104 },
+  celebration: { horizon: '#334967', sky: '#111d3d', cloud: '#54627c', cloudiness: .3, sun: '#ffe0bd', fill: '#bfd8ff', bounce: '#6e627a', direct: 2.15, ambient: 1.65, shadow: .72, near: 45, far: 145 },
+  clear: { horizon: '#d7dbcc', sky: '#5893ad', cloud: '#fff0d4', cloudiness: .5, sun: '#ffe3b8', fill: '#c4e0ea', bounce: '#b58a76', direct: 2.7, ambient: 1.85, shadow: .83, near: 44, far: 134 },
+  rain: { horizon: '#99b0b7', sky: '#40586d', cloud: '#738793', cloudiness: .96, sun: '#d1e2f4', fill: '#ccdfec', bounce: '#967e79', direct: 1.05, ambient: 2.15, shadow: .45, near: 30, far: 100 },
+  snow: { horizon: '#d4dfe2', sky: '#899bb8', cloud: '#eef0ec', cloudiness: .78, sun: '#ffead7', fill: '#dae5ff', bounce: '#c8c8c2', direct: 1.45, ambient: 2.05, shadow: .55, near: 26, far: 104 },
 };
 
 export function chooseWeather(roll) {
@@ -12,7 +12,10 @@ export function chooseWeather(roll) {
 }
 
 function createSky() {
-  const uniforms = { horizon: { value: new THREE.Color() }, sky: { value: new THREE.Color() }, cloud: { value: new THREE.Color() } };
+  const uniforms = {
+    horizon: { value: new THREE.Color() }, sky: { value: new THREE.Color() }, cloud: { value: new THREE.Color() },
+    cloudiness: { value: 0.5 }, skyTime: { value: 0 },
+  };
   const material = new THREE.ShaderMaterial({
     uniforms, side: THREE.BackSide, depthWrite: false, depthTest: false,
     vertexShader: `
@@ -20,21 +23,25 @@ function createSky() {
       void main() {
         direction = position;
         vec3 p = mat3(viewMatrix) * position;
-        gl_Position = projectionMatrix * vec4(p, 1.);
+        vec4 clip = projectionMatrix * vec4(p, 1.);
+        gl_Position = clip.xyww;
       }`,
     fragmentShader: `
       varying vec3 direction;
       uniform vec3 horizon, sky, cloud;
+      uniform float cloudiness, skyTime;
       void main() {
         vec3 d = normalize(direction);
         vec3 colour = mix(horizon, sky, smoothstep(-.04, .32, d.y));
-        // Long broken banks of cloud, like overlapping washes on a poster.
-        float crest = .083 + .017*sin(11.*d.x + 2.*d.z) + .010*cos(26.*d.x - 6.*d.z);
-        float bank = smoothstep(crest-.018, crest-.003, d.y) * (1.-smoothstep(crest, crest+.008, d.y));
-        bank *= smoothstep(-.3, .65, sin(8.*d.x+3.*d.z));
-        float high = .205 + .014*sin(9.*d.x);
-        float wisp = (1.-smoothstep(.003, .011, abs(d.y-high))) * smoothstep(.1,.8,cos(10.*d.x));
-        gl_FragColor = vec4(mix(colour, cloud, .50*bank+.30*wisp), 1.);
+        // Slow layered cloud banks keep the city sky from reading as a flat fill.
+        vec2 p = d.xz / max(.28, d.y + .62) + vec2(skyTime * .012, -skyTime * .004);
+        float cloudForm = .5
+          + .18 * sin(p.x * 2.8 + p.y * 1.2 + sin(p.y * 1.4))
+          + .15 * cos(p.y * 3.2 - p.x * 1.8)
+          + .09 * sin(p.x * 6.3 + p.y * 5.1);
+        float cloudCoverage = smoothstep(.36, .72, cloudForm + cloudiness * .12);
+        float cloudAmount = cloudiness * (.17 + .48 * cloudCoverage) * smoothstep(-.35, .08, d.y);
+        gl_FragColor = vec4(mix(colour, cloud, clamp(cloudAmount, 0., .72)), 1.);
         #include <colorspace_fragment>
       }`,
   });
@@ -163,6 +170,7 @@ export function createWeather(scene, fill, sun, { compact = false } = {}) {
     const look = conditions[kind];
     prepareSurfaces(mapRoot);
     for (const key of ['sky','horizon','cloud']) sky.material.uniforms[key].value.set(look[key]);
+    sky.material.uniforms.cloudiness.value = look.cloudiness;
     fog.color.set(look.horizon); fog.near = look.near; fog.far = Math.min(look.far, fogLimit);
     scene.background = fog.color; scene.fog = fog;
     sun.color.set(look.sun); sun.intensity = look.direct; sun.shadow.intensity = look.shadow;
@@ -174,7 +182,11 @@ export function createWeather(scene, fill, sun, { compact = false } = {}) {
   }
   return {
     enter, prepareSurfaces,
-    update(dt, distance) { field.material.uniforms.seconds.value += dt; travel.value = distance; },
+    update(dt, distance) {
+      field.material.uniforms.seconds.value += dt;
+      sky.material.uniforms.skyTime.value += dt;
+      travel.value = distance;
+    },
     dispose() {
       for (const mesh of [sky, field]) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); }
     },

@@ -26,6 +26,7 @@ export function createMapManager(scene, definitions, playerRadius = .4) {
     get bounds() { return active.bounds; },
     get openingCameoRoute() { return active.openingCameoRoute; },
     get pedestrianRoutes() { return active.pedestrianRoutes; },
+    get passageAmbushes() { return active?.passageAmbushes ?? []; },
     pickupCapacity(kind) {
       return Math.max(0, ...definitions.map(definition => definition.pickups?.[kind]?.length ?? 0));
     },

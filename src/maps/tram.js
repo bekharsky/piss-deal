@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createSceneryModel as model, destination } from './scenery-model.js';
 import { overlaps } from '../world/navigation.js';
 
-export function createTram(scene, { z: routeZ = 0, display: destinationText = '9', extent = 37, initialWait = 8, initialX } = {}) {
+export function createTram(scene, { z: routeZ = 0, display: destinationText = '9', extent = 37, initialWait = 8, initialX, coordinateScale = 1 } = {}) {
   const tram = model('Helsinki tram');
   const { box } = tram;
   const green = '#26734a', yellow = '#edc74f', glass = '#294b50';
@@ -54,32 +54,36 @@ export function createTram(scene, { z: routeZ = 0, display: destinationText = '9
   box('#38443f', 0, 3.94, -1.3, 1.25, .07, .12);
   const root = tram.finish();
   root.rotation.y = Math.PI / 2;
+  // A scaled parent compresses the route coordinates. Keep the vehicle full
+  // size while its position and collider follow that compressed coordinate frame.
+  root.scale.set(1 / coordinateScale, 1, 1 / coordinateScale);
   scene.add(root);
   let wait = initialWait, direction = 1;
   let contacts = new WeakSet();
-  const collider = { minX: 0, maxX: 0, minZ: routeZ - .94, maxZ: routeZ + .94, height: 2.8 };
+  const worldRouteZ = routeZ * coordinateScale;
+  const collider = { minX: 0, maxX: 0, minZ: worldRouteZ - .94, maxZ: worldRouteZ + .94, height: 2.8 };
 
   function reset() {
     wait = initialWait; direction = 1;
     contacts = new WeakSet();
-    root.position.set(initialX ?? -extent, 0, routeZ);
+    root.position.set((initialX ?? -extent) / coordinateScale, 0, routeZ);
     root.visible = initialX !== undefined;
-    collider.minX = root.position.x - 4.75;
-    collider.maxX = root.position.x + 4.75;
+    collider.minX = root.position.x * coordinateScale - 4.75;
+    collider.maxX = root.position.x * coordinateScale + 4.75;
   }
   function update(dt, actors, navigation) {
     if (!root.visible) {
       wait -= dt;
       if (wait > 0) return;
       root.visible = true;
-      root.position.x = -direction * extent;
+      root.position.x = -direction * extent / coordinateScale;
       dt = -wait;
     }
-    const oldX = root.position.x;
+    const oldX = root.position.x * coordinateScale;
     const nextX = oldX + direction * 5.2 * dt;
-    root.position.x = THREE.MathUtils.clamp(nextX, -extent, extent);
-    collider.minX = root.position.x - 4.75;
-    collider.maxX = root.position.x + 4.75;
+    root.position.x = THREE.MathUtils.clamp(nextX, -extent, extent) / coordinateScale;
+    collider.minX = root.position.x * coordinateScale - 4.75;
+    collider.maxX = root.position.x * coordinateScale + 4.75;
     const swept = { ...collider, minX: Math.min(collider.minX, oldX - 4.75), maxX: Math.max(collider.maxX, oldX + 4.75) };
     for (const actor of actors) {
       if (actor.alive === false) continue;
@@ -93,7 +97,7 @@ export function createTram(scene, { z: routeZ = 0, display: destinationText = '9
         continue;
       }
       const { x, z: impactZ } = actor;
-      const side = actor.z >= routeZ ? 1 : -1;
+      const side = actor.z >= worldRouteZ ? 1 : -1;
       let outward = side;
       for (const exit of [side, -side]) {
         const z = exit > 0 ? collider.maxZ + radius + .08 : collider.minZ - radius - .08;

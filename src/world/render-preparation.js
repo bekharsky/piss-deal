@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 
-// Compile hidden effects too. Refraction and district transitions render into a
-// linear target, so their shader variants must be prepared as well as the canvas.
-// Keep ordinary animation paused until this promise settles.
+// Compile hidden effects before play. Keep ordinary animation paused until this
+// promise settles so first-use shader setup does not interrupt gameplay.
 export async function prepareScene(renderer, scene, camera, draw = () => renderer.render(scene, camera), { root = scene, fadeMaterials = null } = {}) {
   const target = new THREE.WebGLRenderTarget(1, 1);
   const previousTarget = renderer.getRenderTarget();
-  const opaqueMaterials = new Set(), textures = new Set(), transmissionMeshes = [];
+  const opaqueMaterials = new Set(), textures = new Set(), transmissionMeshes = [], prewarmMeshes = [];
   root.traverse(node => {
     if (!node.isMesh) return;
+    if (node.userData.prewarm) prewarmMeshes.push([node, node.visible]);
     for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
       if (root === scene && !material.transparent && !material.alphaHash
         && (!fadeMaterials || fadeMaterials.includes(material))) opaqueMaterials.add(material);
@@ -17,6 +17,9 @@ export async function prepareScene(renderer, scene, camera, draw = () => rendere
     }
   });
   try {
+    // Effects hidden until their first use should not pay shader compilation
+    // during gameplay. Their empty geometry keeps this warm-up invisible.
+    for (const [mesh] of prewarmMeshes) mesh.visible = true;
     // Materials with alpha hashing already use one program at every opacity.
     // Warm both passes for the remaining effects, including the hero's hit flash.
     for (const transparent of opaqueMaterials.size ? [true, false] : [false]) {
@@ -36,8 +39,7 @@ export async function prepareScene(renderer, scene, camera, draw = () => rendere
       }
     }
     for (const texture of textures) renderer.initTexture(texture);
-    // Empty liquid meshes activate the refraction buffer without emitting any
-    // liquid. Allocate it and draw the first shadows behind the loading screen.
+    // Prepare transmission targets and first-frame allocations behind loading.
     for (const mesh of transmissionMeshes) mesh.visible = true;
     draw();
   } finally {
@@ -48,6 +50,7 @@ export async function prepareScene(renderer, scene, camera, draw = () => rendere
       }
     }
     for (const mesh of transmissionMeshes) mesh.visible = false;
+    for (const [mesh, visible] of prewarmMeshes) mesh.visible = visible;
     renderer.setRenderTarget(previousTarget);
     target.dispose();
   }

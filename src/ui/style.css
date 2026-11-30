@@ -36,10 +36,11 @@ button { font: inherit; }
 .cameo-speech span { display: block; }
 .cameo-speech[hidden] { display: none; }
 .cameo-speech::after { content: ''; position: absolute; left: clamp(7px, calc(50% + var(--speech-tail-x, 0px)), calc(100% - 7px)); top: 100%; transform: translateX(-50%); border: 5px solid transparent; border-top-color: var(--speech-background); }
-.hud { --hud-dial-size: 72px; position: absolute; z-index: 2; top: 0; left: 0; right: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 10px clamp(16px, 4vw, 54px) 0; pointer-events: none; }
-.sleigh-hud { grid-column: 1; grid-row: 1; width: clamp(62px, 7vw, 76px); filter: drop-shadow(0 1px 2px #131620b0); }
+.cameo-speech.below-speaker::after { top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: var(--speech-background); }
+.hud { --hud-dial-size: 72px; --hud-radar-size: clamp(84px, 8vw, 98px); position: absolute; z-index: 2; top: 0; left: 0; right: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 10px clamp(16px, 4vw, 54px) 0; pointer-events: none; }
+.sleigh-hud { grid-column: 1; grid-row: 1; width: var(--hud-radar-size); filter: drop-shadow(0 1px 2px #131620b0); }
 .sleigh-hud > svg { display: block; width: 100%; overflow: visible; }
-.radar-face { fill: #10232bed; stroke: #b6ded599; stroke-width: 1.5; }
+.radar-face { fill: #10232f; stroke: #b6ded599; stroke-width: 1.5; }
 .radar-grid { fill: none; stroke: #a4d3bf37; }
 .radar-sector { fill: #68f0bd5e; stroke: #91ffd3c7; stroke-width: 1.4; stroke-linejoin: round; }
 .radar-scan { transform-origin: 46px 46px; }
@@ -49,10 +50,6 @@ button { font: inherit; }
 .sleigh-hud:not(.searching) .radar-scan { visibility: hidden; }
 @keyframes radar-sweep { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .sleigh-hud.searching .radar-scan { animation: none; visibility: hidden; } }
-.radar-hub { fill: #11242d; stroke: #85b6aa80; }
-#sleigh-segments circle { fill: none; stroke: #e5cf9d94; stroke-width: 2; stroke-linecap: round; }
-#sleigh-segments .collected { stroke: #ffd069; }
-.radar-sleigh { color: #ffe0a2; }
 .health-hud { grid-column: 3; grid-row: 1; justify-self: end; display: flex; align-items: center; gap: 8px; }
 .boost-hud { display: flex; align-items: center; gap: 4px; margin: 0; }
 .boost-hud:not(:has(svg:not([hidden]))) { display: none; }
@@ -61,15 +58,16 @@ button { font: inherit; }
 #skates-boost { color: #a1e6ff; }
 .boost-bg { fill: #121d29e8; stroke: #eaf1ff46; stroke-width: 1.5; }
 .boost-time { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.level-dial { position: relative; flex: none; width: var(--hud-dial-size); height: var(--hud-dial-size); display: grid; place-items: center; }
-.level-dial svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.level-dial { position: relative; flex: none; width: var(--hud-radar-size); height: var(--hud-radar-size); display: grid; place-items: center; }
+.level-dial::before { content: ''; position: absolute; z-index: 0; inset: 0; border: 1.5px solid #b6ded599; border-radius: 50%; background: #10232bed; box-shadow: 0 1px 2px #131620b0; }
+.level-dial svg { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .level-arc-track, .health-arc-track, .level-progress-arc, .health-progress-arc { fill: none; stroke-linecap: round; stroke-width: 5; }
 .health-arc-track { stroke: #586573b5; }
 .level-arc-track { stroke: #9d865099; }
 .level-progress-arc { stroke: var(--gold); filter: drop-shadow(0 0 2px #ffd34e72); transition: stroke-dasharray .18s linear; }
 .health-progress-arc { transition: stroke-dasharray .18s ease-out; }
 .level-dial strong { color: var(--ink); font: 800 17px/1 Inter, sans-serif; font-variant-numeric: tabular-nums; text-shadow: 0 1px 5px #000e; }
-.level-dial strong { position: relative; width: 100%; text-align: center; }
+.level-dial strong { position: relative; z-index: 2; width: 100%; text-align: center; }
 
 .icon-button { display: grid; place-items: center; width: 44px; height: 44px; padding: 10px; border: 0; border-radius: 8px; color: #f0cc9f; background: transparent; cursor: pointer; }
 .icon-button svg { display: block; width: 24px; height: 24px; }
@@ -297,7 +295,7 @@ h1, h2 { margin: 14px 0 12px; color: var(--ink); font: 800 clamp(38px, 6vw, 58px
     padding: max(6px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
   }
   .hud { --hud-dial-size: clamp(76px, 21dvh, 92px); }
-  .sleigh-hud { width: var(--hud-dial-size); }
+  .hud { --hud-radar-size: clamp(86px, 23dvh, 98px); }
   .level-dial strong { font-size: 21px; }
   .mobile-controls { --stick-size: clamp(106px, 30dvh, 128px); --fire-size: clamp(92px, 26dvh, 110px); }
   .game-shell { --control-bottom: max(16px, calc(env(safe-area-inset-bottom) + 10px)); }

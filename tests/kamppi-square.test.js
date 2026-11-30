@@ -12,6 +12,9 @@ registerHooks({
 globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {} }) }) };
 const THREE = await import('three');
 const { kamppiSquareMap } = await import('../src/maps/kamppi-square.js');
+const S = kamppiSquareMap.horizontalScale;
+const point = (x, z) => [x * S, z * S];
+const point3 = (x, y, z) => ({ x: x * S, y, z: z * S });
 const { maps, mapOrder } = await import('../src/maps/index.js');
 const { createCampaign, createWaveDirector } = await import('../src/campaign/waves.js');
 const { createMapManager } = await import('../src/world/map-manager.js');
@@ -32,21 +35,21 @@ test('Amos Rex courtyard has open combat lanes, solid landmarks and visible peri
   const map = kamppiSquareMap.create();
   assert.equal(map.canStandAt(map.spawn.x, map.spawn.z, .736), true);
   assert.equal(map.name, 'Amos Rex');
-  for (const [x, z] of [[0, -14], [0, -6], [8, 0], [12, -5], [-32, 19], [33, 19], [0, 26], [0, 35], [35, 52], [35.8, 27], [-37.4, 34.5], [-32.7, 34.5], [0, 61.5], [0, -39]]) {
+  for (const [x, z] of [[0, -14], [0, -6], [8, 0], [12, -5], [-32, 19], [33, 19], [0, 26], [0, 35], [35, 52], [35.8, 27], [-37.4, 34.5], [-32.7, 34.5], [0, 61.5], [0, -39]].map(([x, z]) => point(x, z))) {
     assert.equal(map.canStandAt(x, z, .736), true, `Open lane at ${x}, ${z}`);
   }
-  for (const [x, z] of [[0, -29], [-31.5, -12], [-28, 7.5], [-22.8, 6.6], [5, 19], [14, -8], [30, 9], [0, 52], [-27, 42], [27, 42], [-17, 35], [-10, 31.5], [23.5, -23], [23.5, -13.2], [23.5, -3.8]]) {
+  for (const [x, z] of [[0, -29], [-31.5, -12], [-28, 7.5], [-22.8, 6.6], [5, 19], [14, -8], [36, 9], [0, 52], [-27, 42], [27, 42], [-17, 35], [-10, 31.5], [27, -15], [27, -5], [16, -15]].map(([x, z]) => point(x, z))) {
     assert.equal(map.canStandAt(x, z, .736), false, `Solid scenery at ${x}, ${z}`);
   }
-  assert.equal(map.lineClear3D({ x: -34, y: 1, z: 7.5 }, { x: -20, y: 1, z: 7.5 }), false, 'The chapel blocks liquid');
-  assert.equal(map.lineClear3D({ x: -10, y: 1, z: -19 }, { x: -7, y: 1, z: -19 }), true, 'Actors can pass under the mall canopy');
-  assert.equal(map.lineClear3D({ x: -40, y: .4, z: -7 }, { x: -38.5, y: .4, z: -7 }), false);
-  assert.equal(map.lineClear3D({ x: -40, y: 1.5, z: -7 }, { x: -38.5, y: 1.5, z: -7 }), true, 'Liquid clears the low bench');
-  assert.equal(map.lineClear(-37.5, -23, -37.5, 20, .736), true, 'Seating and planting leave the chapel promenade clear');
+  assert.equal(map.lineClear3D(point3(-34, 1, 7.5), point3(-20, 1, 7.5)), false, 'The chapel blocks liquid');
+  assert.equal(map.lineClear3D(point3(-10, 1, -19), point3(-7, 1, -19)), true, 'Actors can pass under the mall canopy');
+  assert.equal(map.lineClear3D(point3(-40, .4, -7), point3(-38.5, .4, -7)), false);
+  assert.equal(map.lineClear3D(point3(-40, 1.5, -7), point3(-38.5, 1.5, -7)), true, 'Liquid clears the low bench');
+  assert.equal(map.lineClear(...point(-37.5, -23), ...point(-37.5, 20), .736), true, 'Seating and planting leave the chapel promenade clear');
   assert.ok(map.root.getObjectByName('Kamppi Square boundary'));
   assert.ok(map.root.getObjectByName('Narinkkatori winter market'));
   assert.equal(map.root.getObjectByName('Kamppi pedestrian overpass and bus shelter'), undefined);
-  for (const [x, z] of [[32, 49], [36, 49]]) {
+  for (const [x, z] of [[32, 49], [36, 49]].map(([x, z]) => point(x, z))) {
     assert.equal(map.canStandAt(x, z, .736), false, `A replacement market stall occupies ${x}, ${z}`);
   }
   const rink = map.root.getObjectByName('Amos Rex ice rink');
@@ -55,9 +58,9 @@ test('Amos Rex courtyard has open combat lanes, solid landmarks and visible peri
   const squareBounds = new THREE.Box3().setFromObject(square);
   assert.ok(rinkBounds.min.x > squareBounds.min.x && rinkBounds.max.x < squareBounds.max.x
     && rinkBounds.min.z > squareBounds.min.z && rinkBounds.max.z < squareBounds.max.z);
-  assert.ok(map.lineClear(-13, rink.position.z, rink.position.x, rink.position.z, .736), 'The rink gate opens onto the market aisle');
-  assert.ok(map.lineClear(-37.4, 27, -37.4, 42, .736), 'The previous rink footprint is open');
-  for (const [x, z] of [[43, 0], [-43, 0], [0, -43], [0, 68.5]]) assert.equal(map.canStandAt(x, z, .736), false);
+  assert.ok(map.lineClear(...point(-13, rink.position.z), ...point(rink.position.x, rink.position.z), .736), 'The rink gate opens onto the market aisle');
+  assert.ok(map.lineClear(...point(-37.4, 27), ...point(-37.4, 42), .736), 'The previous rink footprint is open');
+  for (const [x, z] of [[map.bounds.maxX, 0], [map.bounds.minX, 0], [0, map.bounds.minZ], [0, map.bounds.maxZ]]) assert.equal(map.canStandAt(x, z, .736), false);
   map.dispose();
 });
 
@@ -67,17 +70,18 @@ test('both hidden Lasipalatsi passages connect the courtyard to the tram street'
     const building = map.root.getObjectByName('Lasipalatsi');
     map.root.updateMatrixWorld(true);
     const direction = new THREE.Vector3(0, 0, 1);
-    for (const x of [-21, 21]) {
-      const start = { x, z: 46 }, exit = { x, z: 59 };
+    for (const rawX of [-21, 21]) {
+      const x = rawX * S;
+      const start = { x, z: 46 * S }, exit = { x, z: 59 * S };
       const hero = { ...start };
       map.move(hero, 0, exit.z - start.z, .736);
       assert.deepEqual(hero, exit);
       map.move(hero, 0, start.z - exit.z, .736);
       assert.deepEqual(hero, start);
-      assert.ok(!map.lineClear(Math.sign(x) * 17, start.z, Math.sign(x) * 17, exit.z, .736));
+      assert.ok(!map.lineClear(Math.sign(x) * 17 * S, start.z, Math.sign(x) * 17 * S, exit.z, .736));
       assert.ok(map.lineClear3D({ ...start, y: 3.45 }, { ...exit, y: 3.45 }));
       assert.ok(!map.lineClear3D({ ...start, y: 3.85 }, { ...exit, y: 3.85 }), 'The lintel blocks spray above the opening');
-      const through = height => new THREE.Raycaster(new THREE.Vector3(x, height, start.z), direction, 0, 13)
+      const through = height => new THREE.Raycaster(new THREE.Vector3(x, height, start.z), direction, 0, 13 * S)
         .intersectObject(building, true);
       assert.equal(through(3.45).length, 0, 'The model itself has a clear opening');
       assert.ok(through(3.85).length > 0, 'The model retains its lintel');
@@ -89,7 +93,7 @@ test('each Lasipalatsi passage has a reachable goose perch and one collectable b
   const map = kamppiSquareMap.create(), boosts = createArenaBoosts(new THREE.Scene(), map);
   try {
     assert.equal(kamppiSquareMap.passageAmbushes.length, 2);
-    for (const { goose, bonus } of kamppiSquareMap.passageAmbushes) {
+    for (const { goose, bonus } of map.passageAmbushes) {
       assert.deepEqual(map.pickupPoint(goose, .65), goose);
       assert.ok(Math.hypot(goose.x - bonus.x, goose.z - bonus.z) > 2);
       assert.ok(!map.lineClear3D({ ...bonus, y: 5 }, { ...bonus, y: .3 }));
@@ -113,23 +117,24 @@ test('the chapel is left of the mall and Kasarmi, Lasipalatsi and tram form succ
   assert.ok(chapel.x < mall.x - 10, 'The chapel belongs on the left when facing the mall');
   assert.ok(Math.hypot(clock.x - map.spawn.x, clock.z - map.spawn.z) < 8, 'The player starts in the Amos Rex courtyard beside its clock tower');
   assert.ok(clock.x < 0, 'The clock moves toward the chapel side of the courtyard');
-  assert.equal(map.canStandAt(-22, -6.5, .736), true, 'The old chapel footprint no longer blocks walking');
-  assert.equal(map.canStandAt(8, 38, .736), true, 'The old clock footprint no longer blocks walking');
+  assert.equal(map.canStandAt(...point(-22, -6.5), .736), true, 'The old chapel footprint no longer blocks walking');
+  assert.equal(map.canStandAt(...point(8, 38), .736), true, 'The old clock footprint no longer blocks walking');
   assert.ok(kasarmi.z < map.spawn.z && map.spawn.z < lasipalatsi.z, 'The player starts in the courtyard behind Kasarmi');
   assert.ok(kasarmi.z < clock.z && clock.z < lasipalatsi.z, 'The clock courtyard sits behind Kasarmi');
-  assert.ok(lasipalatsi.z < map.root.getObjectByName('Helsinki tram').position.z);
-  const bounds = kamppiSquareMap.bounds;
-  assert.ok((bounds.maxX - bounds.minX) * (bounds.maxZ - bounds.minZ) > 70 * 71 * 1.8, 'The playable footprint grows substantially');
-  assert.ok(bounds.maxZ - map.root.getObjectByName('Helsinki tram').position.z < 10, 'The map ends just behind the tram corridor');
+  assert.ok(lasipalatsi.z < map.root.getObjectByName('Helsinki tram').position.z * S);
+  const bounds = map.bounds;
+  assert.ok((bounds.maxX - bounds.minX) * (bounds.maxZ - bounds.minZ) > 70 * 71 * 1.4, 'The compressed playable footprint remains broad');
+  assert.ok(bounds.maxZ - map.root.getObjectByName('Helsinki tram').position.z * S < 10, 'The map ends just behind the tram corridor');
   const mallBounds = new THREE.Box3().setFromObject(map.root.getObjectByName('Kamppi shopping centre'));
-  assert.ok(mallBounds.max.x - mallBounds.min.x > 54, 'The mall itself is larger too');
+  assert.ok(mallBounds.max.x - mallBounds.min.x > 48, 'The mall retains its broad frontage');
   map.dispose();
 });
 
 test('surrounding city stays outside combat bounds, keeps tram portals clear and fades around the camera', () => {
   const map = kamppiSquareMap.create(), city = map.root.getObjectByName('Kamppi surrounding city');
   assert.ok(city.children.length >= 10, 'Street walls surround the district');
-  const bounds = kamppiSquareMap.bounds;
+  const bounds = map.bounds;
+  const tramZ = 61.5 * S;
   for (const block of city.children) {
     const box = new THREE.Box3().setFromObject(block);
     if (['Salomonkatu offices backdrop', 'Arkadiankatu corner backdrop'].includes(block.name)) {
@@ -137,10 +142,10 @@ test('surrounding city stays outside combat bounds, keeps tram portals clear and
     } else {
       assert.ok(box.max.x < bounds.minX || box.min.x > bounds.maxX || box.max.z < bounds.minZ || box.min.z > bounds.maxZ, `${block.name} stays outside the playable map`);
     }
-    assert.ok(box.max.z < 60.5 || box.min.z > 62.5, `${block.name} leaves the tram entry and exit clear`);
+    assert.ok(box.max.z < tramZ - 1 || box.min.z > tramZ + 1, `${block.name} leaves the tram entry and exit clear`);
   }
   const camera = new THREE.PerspectiveCamera(56, 1, .1, 150), hero = new THREE.Group();
-  hero.position.set(0, 0, 67); camera.position.set(0, 12, 82); camera.lookAt(0, 2, 67);
+  hero.position.set(0, 0, 67 * S); camera.position.set(0, 12, 82 * S); camera.lookAt(0, 2, 67 * S);
   map.updateVisibility(camera, hero, 3.45, 1);
   const sokos = city.getObjectByName('Sokos Helsinki backdrop');
   assert.ok(sokos.children.every(mesh => mesh.material.opacity < .2), 'The outside building cannot hide the player near the far edge');
@@ -151,7 +156,8 @@ test('surrounding city stays outside combat bounds, keeps tram portals clear and
 
 test('both sides of Kasarmi connect the playable squares and the far tram edge', () => {
   const map = kamppiSquareMap.create();
-  for (const point of [{ x: -22, z: 27 }, { x: 35.8, z: 27 }, { x: 0, z: 35 }, { x: 8, z: 43 }, { x: 35.8, z: 61.5 }, { x: -35, z: 61.5 }]) {
+  for (const [x, z] of [{ x: -22, z: 27 }, { x: 35.8, z: 27 }, { x: 0, z: 35 }, { x: 8, z: 43 }, { x: 35.8, z: 61.5 }, { x: -35, z: 61.5 }].map(({ x, z }) => ({ x: x * S, z: z * S }))) {
+    const point = { x, z };
     map.routeTo(point.x, point.z);
     const actor = { ...map.spawn };
     for (let step = 0; step < 7000 && Math.hypot(actor.x - point.x, actor.z - point.z) > .5; step++) {
@@ -188,13 +194,14 @@ test('all nine Kamppi pickups are reachable by the full-size hero and eight stay
 test('Mannerheimintie tram clears player and enemies, blocks liquid and resets with the map', () => {
   const map = kamppiSquareMap.create();
   const tram = map.root.getObjectByName('Helsinki tram');
-  const actors = [{ x: 0, z: 61.5, radius: .736, root: new THREE.Group() }, { x: 0, z: 61.5, size: .52, alive: true, root: new THREE.Group() }];
-  const crossing = () => map.lineClear3D({ x: 0, y: 1, z: 59 }, { x: 0, y: 1, z: 64 });
+  const routeZ = 61.5 * S;
+  const actors = [{ x: 0, z: routeZ, radius: .736, root: new THREE.Group() }, { x: 0, z: routeZ, size: .52, alive: true, root: new THREE.Group() }];
+  const crossing = () => map.lineClear3D({ x: 0, y: 1, z: 59 * S }, { x: 0, y: 1, z: 64 * S });
   assert.equal(tram.visible, false); assert.equal(crossing(), true);
   for (let i = 0; i < 25 * 60 && crossing(); i++) map.update(1 / 60, actors);
   assert.equal(tram.visible, true); assert.equal(crossing(), false);
   for (const actor of actors) {
-    assert.ok(Math.abs(actor.z - 61.5) > 1.4);
+    assert.ok(Math.abs(actor.z - routeZ) > 1.4);
     assert.equal(map.canStandAt(actor.x, actor.z, actor.radius ?? actor.size), true);
   }
   for (let i = 0; i < 11 * 60; i++) map.update(1 / 60, []);

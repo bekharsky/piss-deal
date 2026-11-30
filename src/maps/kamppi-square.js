@@ -9,11 +9,13 @@ import { createKamppiCentre, createKamppiChapel, createEntrepreneursMonument, cr
 import { addChristmasDecorations } from './christmas-decor.js';
 
 const TRAM_Z = 61.5;
+const HORIZONTAL_SCALE = .9;
 const hidden = (x, z) => ({ x, z, jitter: .25 });
 
 export const kamppiSquareMap = {
   id: 'kamppi',
   name: 'Amos Rex',
+  horizontalScale: HORIZONTAL_SCALE,
   spawn: { x: -20, z: 34, heading: Math.atan2(3, 1) },
   bounds: { minX: -43, maxX: 43, minZ: -43, maxZ: 68.5 },
   openingCameoRoute: [[-17, 28], [-19.2, 33]],
@@ -119,7 +121,7 @@ function buildKamppi(root) {
   for (const { left, right, height } of LASIPALATSI_PASSAGES) {
     colliders.push({ minX: left, maxX: right, minZ: 48.5, maxZ: 55.5, minY: height, height: 4.3 });
   }
-  obstacle(-27, 41.5, 6.3, 20.3, 5.4); obstacle(27, 41.5, 6.3, 20.3, 4.3);
+  obstacle(-27, 46.5, 6.3, 10.3, 5.4); obstacle(27, 46.5, 6.3, 10.3, 4.3);
   const clock = createLasipalatsiClockTower(); addBuilding(clock);
   obstacle(clock.position.x, clock.position.z, 2.3, 2.3, 16.3);
   for (const [x, z, radius, height] of [[-10, 31.5, 4.1, 2], [8, 29.5, 3.4, 1.7], [16, 40, 4.3, 2.5], [-12, 42, 3.4, 2], [0, 45, 2.8, 1.6]]) {
@@ -198,10 +200,10 @@ function buildKamppi(root) {
     }
     propObstacle(x, z, 3.1, 2.35, 2.6);
   }
-  // Seating stays at the sides so the larger Narinkkatori centre remains open.
+  // Seating stays beyond the market edge so the square has broad, clear lanes.
   for (const z of [-14, -2, 9]) {
-    planter(30, z, 1.5, 2.5, true);
-    if (z !== -2) bench(26, z, 3.6);
+    planter(36, z, 1.5, 2.5, true);
+    if (z !== -2) bench(32, z, 3.6);
   }
   // A planted edge and longitudinal seats leave the promenade's centre clear.
   for (const z of [-7, 13]) {
@@ -284,10 +286,8 @@ function buildKamppi(root) {
   const winterMarket = createSceneryModel('Narinkkatori winter market');
   const canopies = ['#b95345', '#557761', '#c59a4c', '#426b78'];
   const marketRows = [
-    { z: -17, xs: [-7, 4.7, 15.8, 20.6, 25.5] },
-    { z: -11, xs: [-7, 4.7, 9.7, 20, 25] },
-    { z: -4.5, xs: [-7, 4.7, 9, 17.8, 24.3] },
-    { z: 1.2, xs: [4.7, 14, 19.6, 25.2] },
+    { z: -15, xs: [5, 16, 27] },
+    { z: -5, xs: [5, 16, 27] },
   ];
   const marketStalls = marketRows.flatMap(({ z, xs }, row) => xs.map((x, column) =>
     ({ x, z, color: canopies[(row + column) % canopies.length], facing: column % 2 ? 1 : -1 })));
@@ -324,15 +324,15 @@ function buildKamppi(root) {
 
   const bikeParking = createSceneryModel('Kamppi Narinkkatori bicycle parking');
   for (const z of [-17]) {
-    bikeParking.box('#62756c', 29.7, .07, z, 3.3, .12, .12);
+    bikeParking.box('#62756c', 35, .07, z, 3.3, .12, .12);
     for (let bike = 0; bike < 3; bike++) {
-      const x = 28.7 + bike * 1;
+      const x = 34 + bike * 1;
       for (const dx of [-.34, .34]) bikeParking.geometry('#53645c', new THREE.TorusGeometry(.24, .035, 6, 12).translate(x + dx, .34, z));
       bikeParking.box('#d1b852', x, .57, z, .82, .07, .08);
       bikeParking.box('#53645c', x + .34, .79, z, .07, .43, .07);
       bikeParking.box('#53645c', x - .33, .72, z, .07, .3, .07);
     }
-    propObstacle(29.7, z, 3.6, .5, .9);
+    propObstacle(35, z, 3.6, .5, .9);
   }
   root.add(bikeParking.finish({ vertexColors: true }));
 
@@ -351,6 +351,8 @@ function buildKamppi(root) {
   for (const x of [-40, -20, 0, 20, 40]) {
     street.box('#5b6f69', x, 4.3, TRAM_Z - .25, .025, .025, 11.5);
     for (const z of [TRAM_Z - 5.5, TRAM_Z + 5]) {
+      // Leave the left Lasipalatsi arch exit open to pedestrians.
+      if (x === -20 && z === TRAM_Z - 5.5) continue;
       street.geometry('#5b6f69', new THREE.CylinderGeometry(.055, .085, 4.5, 8).translate(x, 2.25, z));
       propObstacle(x, z, .22, .22, 4.5);
     }
@@ -402,7 +404,7 @@ function buildKamppi(root) {
   }
   root.add(boundary.finish({ vertexColors: true }));
 
-  const tram = createTram(root, { z: TRAM_Z, display: '', extent: 52, initialWait: 9 });
+  const tram = createTram(root, { z: TRAM_Z, display: '', extent: 52, initialWait: 9, coordinateScale: HORIZONTAL_SCALE });
   let tramCell = null;
   const tramColliders = [[], [tram.collider]];
   return {

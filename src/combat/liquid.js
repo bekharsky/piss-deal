@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-const STEP = 1 / 120;
-const FLOW_RATE = 180;
+const STEP = 1 / 30;
+const FLOW_RATE = 80;
 const MIN_SPEED = 2.4;
 const MAX_SPEED = 9;
 const MIN_LIFT = -2.3;
@@ -12,9 +12,10 @@ const RADIUS = 0.035;
 const VISUAL_WIDTH = 0.55;
 const SPLASH_RADIUS = 0.45;
 const HIT_INTERVAL = 0.16;
-const MAX_PARCELS = 360;
-const MAX_DROPS = 160;
-const SIDES = 8;
+const MAX_PARCELS = 160;
+const MAX_DROPS = 80;
+const SIDES = 6;
+const ENEMY_CELL = 3;
 const UP = new THREE.Vector3(0, 1, 0);
 const RING_POINTS = Array.from({ length: SIDES }, (_, i) => {
   const angle = i / SIDES * Math.PI * 2;
@@ -29,15 +30,71 @@ export function maxGroundSprayRange(emitterHeight, scale = 1) {
   return MAX_SPEED * flightTime(emitterHeight, MAX_LIFT, RADIUS * scale + .005);
 }
 
+// Reuse one broad-phase index across the centre and battery jets. The projectile
+// loop then visits only enemies close enough to intersect a parcel or splash.
+export function createEnemySpatialIndex(scale = 1) {
+  const projectileRadius = RADIUS * scale;
+  const buckets = new Map(), activeBuckets = [], spareBuckets = [], candidates = [];
+  const visitStamp = new WeakMap();
+  let queryStamp = 0;
+
+  function update(enemies) {
+    for (const bucket of activeBuckets) {
+      bucket.length = 0;
+      spareBuckets.push(bucket);
+    }
+    activeBuckets.length = 0;
+    buckets.clear();
+    for (const enemy of enemies) {
+      if (!enemy.alive) continue;
+      const reach = (enemy.size ?? .5) + projectileRadius;
+      const minX = Math.floor((enemy.x - reach) / ENEMY_CELL), maxX = Math.floor((enemy.x + reach) / ENEMY_CELL);
+      const minZ = Math.floor((enemy.z - reach) / ENEMY_CELL), maxZ = Math.floor((enemy.z + reach) / ENEMY_CELL);
+      for (let z = minZ; z <= maxZ; z++) for (let x = minX; x <= maxX; x++) {
+        const bucketKey = x * 0x10000 + (z & 0xffff);
+        let bucket = buckets.get(bucketKey);
+        if (!bucket) {
+          bucket = spareBuckets.pop() ?? [];
+          buckets.set(bucketKey, bucket);
+          activeBuckets.push(bucket);
+        }
+        bucket.push(enemy);
+      }
+    }
+  }
+
+  function collect(minX, maxX, minZ, maxZ) {
+    candidates.length = 0;
+    const stamp = ++queryStamp;
+    for (let z = Math.floor(minZ / ENEMY_CELL); z <= Math.floor(maxZ / ENEMY_CELL); z++) {
+      for (let x = Math.floor(minX / ENEMY_CELL); x <= Math.floor(maxX / ENEMY_CELL); x++) {
+        const bucket = buckets.get(x * 0x10000 + (z & 0xffff));
+        if (!bucket) continue;
+        for (const enemy of bucket) {
+          if (visitStamp.get(enemy) === stamp) continue;
+          visitStamp.set(enemy, stamp);
+          candidates.push(enemy);
+        }
+      }
+    }
+    return candidates;
+  }
+
+  return { update, collect };
+}
+
 // Flight, rendering, and damage all use the same parcels of liquid. Once a
 // parcel leaves the emitter, turning the character cannot redirect it.
-export function createLiquidStream(scene, city, onHit, { scale = 1, refraction = true, getHitTime = null, showLandingMarker = true } = {}) {
+export function createLiquidStream(scene, city, onHit, { scale = 1, getHitTime = null, showLandingMarker = true, enemyIndex: sharedEnemyIndex = null } = {}) {
   const radius = RADIUS * scale;
+  const enemyIndex = sharedEnemyIndex ?? createEnemySpatialIndex(scale);
   // Tune the appearance separately from the collision and aiming radius.
   const visualRadius = radius * VISUAL_WIDTH;
   const groundHeight = radius + 0.005;
   const parcels = [];
+  const parcelPool = [];
   const splashes = [];
+  const splashPool = [];
   const origin = new THREE.Vector3();
   const previousOrigin = new THREE.Vector3();
   const direction = new THREE.Vector3(0, 0, 1);
@@ -61,13 +118,10 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, refraction =
   // Battery side streams start later, but must share the centre jet's cooldown.
   const hitTime = getHitTime ?? (() => time);
 
-  const material = new THREE.MeshPhysicalMaterial({
-    color: '#ffd34c', roughness: 0.12, metalness: 0,
-    // Transmission requires another scene render. Touch devices keep the
-    // glossy coating and alpha transparency without that extra pass.
-    transmission: refraction ? 0.16 : 0, thickness: visualRadius * 2, ior: 1.333,
-    clearcoat: 1, clearcoatRoughness: 0.06,
-    transparent: true, opacity: 0.86, depthWrite: false,
+  const material = new THREE.MeshStandardMaterial({
+    color: '#ffd34c', roughness: 0.16, metalness: 0,
+    // The jet is fully opaque and never needs a scene refraction pass.
+    transparent: false,
   });
   const vertices = new Float32Array((MAX_PARCELS + 1) * SIDES * 3);
   const normals = new Float32Array(vertices.length);
@@ -80,14 +134,16 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, refraction =
   const surface = new THREE.Mesh(geometry, material);
   surface.frustumCulled = false;
   surface.visible = false;
+  surface.userData.prewarm = true;
   scene.add(surface);
 
-  const droplets = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), material, MAX_DROPS + MAX_PARCELS);
+  const droplets = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 4), material, MAX_DROPS + MAX_PARCELS);
   droplets.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   droplets.frustumCulled = false;
   droplets.count = 0;
-  // A visible zero-count mesh still enables Three.js's transmission pass.
+  // Keep the zero-count mesh hidden until the stream starts.
   droplets.visible = false;
+  droplets.userData.prewarm = true;
   scene.add(droplets);
 
   const landingMarker = showLandingMarker ? new THREE.Mesh(
@@ -162,11 +218,16 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, refraction =
         if (splashes.length >= MAX_DROPS) break;
         const angle = Math.random() * Math.PI * 2;
         const speed = 0.4 + Math.random() * 1.4;
-        splashes.push({
-          position: position.clone(),
-          velocity: new THREE.Vector3(Math.cos(angle) * speed + velocity.x * 0.08, 0.6 + Math.random() * 1.5, Math.sin(angle) * speed + velocity.z * 0.08),
-          age: 0, life: 0.25 + Math.random() * 0.32, radius: (0.014 + Math.random() * 0.017) * scale * VISUAL_WIDTH,
-        });
+        const drop = splashPool.pop() ?? { position: new THREE.Vector3(), velocity: new THREE.Vector3() };
+        drop.position.copy(position);
+        drop.velocity.set(
+          Math.cos(angle) * speed + velocity.x * 0.08,
+          0.6 + Math.random() * 1.5,
+          Math.sin(angle) * speed + velocity.z * 0.08,
+        );
+        drop.age = 0; drop.life = 0.25 + Math.random() * 0.32;
+        drop.radius = (0.014 + Math.random() * 0.017) * scale * VISUAL_WIDTH;
+        splashes.push(drop);
       }
     }
     if (ground && time >= nextRipple) {
@@ -207,8 +268,12 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, refraction =
     });
   }
 
-  function damageGroundSplash(point, velocity, charge, enemies) {
-    for (const enemy of enemies) {
+  function damageGroundSplash(point, velocity, charge) {
+    const candidates = enemyIndex.collect(
+      point.x - SPLASH_RADIUS, point.x + SPLASH_RADIUS,
+      point.z - SPLASH_RADIUS, point.z + SPLASH_RADIUS,
+    );
+    for (const enemy of candidates) {
       if (!enemy.alive || enemy.airborne || hitTime() < (enemy.nextJetHit ?? 0)) continue;
       const reach = SPLASH_RADIUS + radius + enemy.size;
       if ((enemy.x - point.x) ** 2 + (enemy.z - point.z) ** 2 > reach * reach) continue;
@@ -221,6 +286,7 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, refraction =
 
   function simulate(enemies) {
     time += STEP;
+    if (parcels.length && !sharedEnemyIndex) enemyIndex.update(enemies);
     for (let i = parcels.length - 1; i >= 0; i--) {
       const parcel = parcels[i];
       parcel.previous.copy(parcel.position);
@@ -243,7 +309,11 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, refraction =
         }
         if (hi < contact) { contact = hi; ground = false; }
       }
-      for (const enemy of enemies) {
+      const candidates = enemyIndex.collect(
+        Math.min(parcel.previous.x, parcel.position.x), Math.max(parcel.previous.x, parcel.position.x),
+        Math.min(parcel.previous.z, parcel.position.z), Math.max(parcel.previous.z, parcel.position.z),
+      );
+      for (const enemy of candidates) {
         if (!enemy.alive) continue;
         const t = enemyContact(parcel.previous, parcel.position, enemy);
         if (!Number.isFinite(t)) continue;
@@ -259,9 +329,13 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, refraction =
         impact.lerpVectors(parcel.previous, parcel.position, contact);
         splash(impact, parcel.velocity, ground);
         if (target) damageEnemy(target, parcel.velocity, parcel.charge);
-        else if (ground) damageGroundSplash(impact, parcel.velocity, parcel.charge, enemies);
+        else if (ground) damageGroundSplash(impact, parcel.velocity, parcel.charge);
+        parcelPool.push(parcels[i]);
         parcels.splice(i, 1);
-      } else if (parcel.age > 2) parcels.splice(i, 1);
+      } else if (parcel.age > 2) {
+        parcelPool.push(parcels[i]);
+        parcels.splice(i, 1);
+      }
     }
     for (let i = splashes.length - 1; i >= 0; i--) {
       const drop = splashes[i];
@@ -269,7 +343,10 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, refraction =
       drop.position.addScaledVector(drop.velocity, STEP);
       drop.position.y -= 0.5 * GRAVITY * STEP * STEP;
       drop.velocity.y -= GRAVITY * STEP;
-      if (drop.age > drop.life || drop.position.y < 0.02) splashes.splice(i, 1);
+      if (drop.age > drop.life || drop.position.y < 0.02) {
+        splashPool.push(drop);
+        splashes.splice(i, 1);
+      }
     }
   }
 
@@ -375,13 +452,19 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, refraction =
         while (emission >= 1) {
           emission--;
           const age = emission / FLOW_RATE;
-          const velocity = launchVelocity.clone();
-          const position = emissionOrigin.clone().addScaledVector(velocity, age);
-          position.y -= 0.5 * GRAVITY * age * age;
-          velocity.y -= GRAVITY * age;
-          if (parcels.length >= MAX_PARCELS) parcels.shift();
+          if (parcels.length >= MAX_PARCELS) continue;
+          const parcel = parcelPool.pop() ?? {
+            position: new THREE.Vector3(), previous: new THREE.Vector3(), velocity: new THREE.Vector3(),
+          };
+          parcel.velocity.copy(launchVelocity);
+          parcel.position.copy(emissionOrigin).addScaledVector(parcel.velocity, age);
+          parcel.position.y -= 0.5 * GRAVITY * age * age;
+          parcel.velocity.y -= GRAVITY * age;
+          parcel.previous.copy(parcel.position);
           const breakupTime = Math.max(0.18, flightTime(emissionOrigin.y, launchVelocity.y, groundHeight) * 0.78);
-          parcels.push({ position, previous: position.clone(), velocity, charge: state.charge, age, id: ++sequence, batch, breakupTime });
+          parcel.charge = state.charge; parcel.age = age; parcel.id = ++sequence;
+          parcel.batch = batch; parcel.breakupTime = breakupTime;
+          parcels.push(parcel);
         }
       }
       accumulator -= STEP;
@@ -395,6 +478,8 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, refraction =
   }
 
   function clear() {
+    parcelPool.push(...parcels);
+    splashPool.push(...splashes);
     parcels.length = splashes.length = 0;
     accumulator = emission = 0; wasFiring = false;
     heldTime = 0; state.charge = 0; state.blocked = false; state.airborne = false; aimTarget = null;
@@ -411,5 +496,5 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, refraction =
     heldTime = 0;
     wasFiring = false;
   }
-  return { update, clear, resetPressure, setTint };
+  return { update, clear, resetPressure, setTint, get hasParcels() { return parcels.length > 0; } };
 }

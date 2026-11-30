@@ -64,19 +64,20 @@
       <header class="hud">
         <div id="sleigh-progress" class="sleigh-hud" role="progressbar" aria-label="Joulupukki’s sleigh parts" aria-valuemin="0">
           <svg viewBox="0 0 92 92" aria-hidden="true" focusable="false">
-            <circle class="radar-face" cx="46" cy="46" r="44" />
+            <defs>
+              <mask id="radar-model-window" maskUnits="userSpaceOnUse" x="0" y="0" width="92" height="92">
+                <rect width="92" height="92" fill="white" />
+                <circle cx="46" cy="46" r="20.5" fill="black" />
+              </mask>
+            </defs>
+            <circle class="radar-face" cx="46" cy="46" r="44" mask="url(#radar-model-window)" />
             <circle class="radar-grid" cx="46" cy="46" r="32" />
-            <path class="radar-grid" d="M46 6v80M6 46h80" />
-            <path id="radar-sector" class="radar-sector" d="M46 46 17.7 17.7a40 40 0 0 1 56.6 0Z" hidden />
-            <g class="radar-scan">
+            <path class="radar-grid" d="M46 6v19M46 67v19M6 46h19M67 46h19" />
+            <path id="radar-sector" class="radar-sector" d="M46 46 26 11.36A40 40 0 0 1 66 11.36Z" mask="url(#radar-model-window)" hidden />
+            <g class="radar-scan" mask="url(#radar-model-window)">
               <path d="M46 46 27 11a40 40 0 0 1 19-5Z" />
               <path d="M46 46V6" />
             </g>
-            <circle class="radar-hub" cx="46" cy="46" r="21" />
-            <g id="sleigh-segments"></g>
-            <svg class="radar-sleigh" x="25" y="31" width="42" height="30" viewBox="22 11 57 34">
-              <use href="#holiday-sleigh" width="96" height="49" />
-            </svg>
           </svg>
         </div>
         <button id="pause-game" class="icon-button pause-button" type="button" aria-label="Pause" aria-haspopup="dialog" aria-controls="pause-dialog">

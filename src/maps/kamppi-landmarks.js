@@ -222,8 +222,8 @@ export function createLasipalatsi() {
   }
   return [
     wing('Lasipalatsi', 0, 52, 60, 7, 4.1, 0, LASIPALATSI_PASSAGES),
-    wing('Lasipalatsi cinema wing', -27, 41.5, 20, 6, 5.2, Math.PI / 2),
-    wing('Lasipalatsi cafe wing', 27, 41.5, 20, 6, 4.1, Math.PI / 2),
+    wing('Lasipalatsi cinema wing', -27, 46.5, 10, 6, 5.2, Math.PI / 2),
+    wing('Lasipalatsi cafe wing', 27, 46.5, 10, 6, 4.1, Math.PI / 2),
   ];
 }
 

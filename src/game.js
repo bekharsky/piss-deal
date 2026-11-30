@@ -42,6 +42,7 @@ import { createVictoryFlight } from './cinematics/victory-flight.js';
 import { calculateDistrictScore, districtPaceSeconds } from './campaign/campaign-score.js';
 import { mountHolidayScreens } from './ui/screen-ui.js';
 import { createGameAudio } from './audio/game-audio.js';
+import { createRadarSleigh } from './ui/radar-sleigh.js';
 
 // World metres; the hero keeps the same physical size across every map.
 const HERO_SCALE = HERO_HEIGHT / HERO_BASE_HEIGHT;
@@ -87,7 +88,6 @@ const levelDial = document.querySelector('#level-dial');
 const levelProgressArc = document.querySelector('#level-progress-arc');
 const healthProgressArc = document.querySelector('#health-progress-arc');
 const sleighProgress = document.querySelector('#sleigh-progress');
-const sleighSegments = document.querySelector('#sleigh-segments');
 const radarSector = document.querySelector('#radar-sector');
 const introOverlay = document.querySelector('#sleigh-intro');
 const skipIntro = document.querySelector('#skip-intro');
@@ -108,7 +108,7 @@ const cameoBubbles = CAMEO_LINES.map(line => {
   const bubble = cameoSpeechTemplate.content.firstElementChild.cloneNode(true);
   bubble.setAttribute('aria-label', line);
   cameoSpeechTemplate.before(bubble);
-  return { line, bubble, halfWidth: 0 };
+  return { line, bubble, halfWidth: 0, height: 0 };
 });
 const speechMeasure = document.createElement('canvas').getContext('2d');
 let nextLine = 0;
@@ -130,6 +130,10 @@ function prepareCameoSpeech(width) {
       row.textContent = text;
       return row;
     }));
+    const wasHidden = entry.bubble.hidden;
+    entry.bubble.hidden = false;
+    entry.height = Math.ceil(entry.bubble.getBoundingClientRect().height);
+    entry.bubble.hidden = wasHidden;
   }
 }
 const sprayButton = document.querySelector('#mobile-fire');
@@ -193,17 +197,11 @@ const sleighCache = createSleighCache(scene, world, sleighParts);
 const runnerReward = createRunnerFinishReward(scene, sleighParts);
 const sleighAssembly = createSleighAssembly(sleighParts, document.querySelector('#sleigh-assembly'));
 const victoryFlight = createVictoryFlight(scene, sleighParts);
-sleighSegments.replaceChildren(...sleighParts.map((_, index) => {
-  const segment = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-  for (const [attribute, value] of Object.entries({ cx: 46, cy: 46, r: 24, pathLength: 100,
-    'stroke-dasharray': `${100 / sleighParts.length - 3.6} 100`, transform: `rotate(${-84 + 360 * index / sleighParts.length} 46 46)`,
-  })) segment.setAttribute(attribute, value);
-  return segment;
-}));
 
 const cameraRig = createGameCamera();
 const { camera } = cameraRig;
 cameraRig.frame(world.spawn.x, world.spawn.z, 0, true);
+const radarSleigh = createRadarSleigh(scene, sleighParts, sleighProgress, camera);
 
 const skyLight = new THREE.HemisphereLight();
 scene.add(skyLight);
@@ -300,7 +298,7 @@ function hitEnemy(enemy, direction, impact) {
   if (enemy.hp <= 0) removeEnemy(enemy, true);
 }
 // The glossy, translucent jet can draw directly over the city in one pass.
-const streamOptions = { scale: HERO_HEIGHT / 2.25, refraction: false, showLandingMarker: false, getHitTime: () => gameTime };
+const streamOptions = { scale: HERO_HEIGHT / 2.25, showLandingMarker: false, getHitTime: () => gameTime };
 const stream = createSpraySystem(scene, world, hitEnemy, streamOptions);
 
 const enemies = [];
@@ -533,9 +531,17 @@ function updateCameoSpeech() {
     }
     bubble.hidden = false;
     const screenX = (x + 1) * w / 2, screenY = (1 - y) * h / 2;
-    const inset = halfWidth + 8;
+    const inset = Math.min(halfWidth + 8, Math.max(0, w / 2 - 4));
     const bubbleX = THREE.MathUtils.clamp(screenX, inset, w - inset);
-    bubble.style.transform = `translate3d(${bubbleX}px, ${screenY - 10}px, 0) translate(-50%, -100%)`;
+    const safeEdge = Math.min(12, h / 4), bubbleHeight = speech.entry.height;
+    const canSitAbove = screenY - 10 - bubbleHeight >= safeEdge;
+    const canSitBelow = screenY + 10 + bubbleHeight <= h - safeEdge;
+    const belowSpeaker = !canSitAbove && (canSitBelow || screenY < h / 2);
+    const minY = belowSpeaker ? safeEdge : safeEdge + bubbleHeight;
+    const maxY = belowSpeaker ? h - safeEdge - bubbleHeight : h - safeEdge;
+    const bubbleY = THREE.MathUtils.clamp(screenY + (belowSpeaker ? 10 : -10), minY, maxY);
+    bubble.classList.toggle('below-speaker', belowSpeaker);
+    bubble.style.transform = `translate3d(${bubbleX}px, ${bubbleY}px, 0) translate(-50%, ${belowSpeaker ? '0' : '-100%'})`;
     bubble.style.setProperty('--speech-tail-x', `${screenX - bubbleX}px`);
   }
 }
@@ -828,7 +834,7 @@ function enterDistrict({ index }) {
     arenaEncounter = arenaBalance(arenaStrength);
     nextGooseIntercept = arenaEncounter.interceptInterval;
     nextGooseArrival = arenaEncounter.firstArrival + Math.random() * 7;
-    const ambushes = district.passageAmbushes ?? [];
+    const ambushes = world.passageAmbushes ?? district.passageAmbushes ?? [];
     const reserved = ambushes.flatMap(({ goose, bonus }) => [goose, bonus]);
     const guardFits = point => Math.hypot(point.x - player.x, point.z - player.z) > OPENING_GOOSE_RADIUS + 1
       && reserved.every(site => Math.hypot(site.x - point.x, site.z - point.z) >= 3);
@@ -1082,9 +1088,6 @@ function updateSleighProgress() {
   sleighProgress.setAttribute('aria-valuemax', sleighParts.length);
   sleighProgress.setAttribute('aria-valuenow', foundParts);
   sleighProgress.setAttribute('aria-valuetext', `${foundParts} of ${sleighParts.length} parts found`);
-  Array.from(sleighSegments.children).forEach((segment, index) => {
-    segment.classList.toggle('collected', index < foundParts);
-  });
 }
 
 const radarOrigin = new THREE.Vector3(), radarProbe = new THREE.Vector3();
@@ -1101,9 +1104,7 @@ function updateSleighRadar(dt) {
       const scale = Math.min(1, 3 / Math.hypot(dx, dz));
       radarOrigin.set(player.x, 0, player.z).project(camera);
       radarProbe.set(player.x + dx * scale, 0, player.z + dz * scale).project(camera);
-      const angle = THREE.MathUtils.radToDeg(Math.atan2((radarProbe.x - radarOrigin.x) * camera.aspect, radarProbe.y - radarOrigin.y));
-      const offset = radarTargetBearing === null ? Infinity : Math.abs(shortestTurn(radarTargetBearing, angle));
-      bearing = offset > 29 ? Math.round(angle / 45) * 45 : radarTargetBearing;
+      bearing = THREE.MathUtils.radToDeg(Math.atan2((radarProbe.x - radarOrigin.x) * camera.aspect, radarProbe.y - radarOrigin.y));
     }
   }
   if ((bearing === null) !== (radarTargetBearing === null)) {
@@ -1117,7 +1118,7 @@ function updateSleighRadar(dt) {
   }
   const turn = radarBearing === null ? 0 : shortestTurn(radarBearing, bearing);
   const next = radarBearing === null || Math.abs(turn) < .1 || reducedMotion.matches ? bearing
-    : ((radarBearing + turn * (1 - Math.exp(-9 * dt)) + 540) % 360) - 180;
+    : ((radarBearing + turn * (1 - Math.exp(-5 * dt)) + 540) % 360) - 180;
   if (next === radarBearing) return;
   radarBearing = next;
   radarSector.setAttribute('transform', `rotate(${next.toFixed(2)} 46 46)`);
@@ -1452,6 +1453,7 @@ function resize() {
   const height = viewHeight = canvas.clientHeight;
   renderer.setSize(width, height, false);
   cameraRig.resize(width, height, window.matchMedia('(pointer: coarse)').matches);
+  radarSleigh.resize();
   if (!playing && !startScreen.classList.contains('hidden')) frameMenuPreview();
   prepareCameoSpeech(width);
   sleighAssembly.resize(width, height);
@@ -1500,6 +1502,8 @@ function animate(now) {
   if (isRunner()) runnerSession.present();
   if (!pauseDialog.open && !gameInterlude() && !victoryFlight.visible) weather.update(dt, isRunner() ? runnerSession.state.distance : 0);
   if (player.model && !sleighAssembly.active && !intro && !victoryFlight.visible) world.updateVisibility(camera, player.root, HERO_HEIGHT, dt);
+  updateSleighRadar(dt);
+  radarSleigh.update(dt, playing && !pauseDialog.open && !gameInterlude(), viewWidth, viewHeight);
   if (intro) intro.render(renderer);
   else if (sleighAssembly.active) sleighAssembly.render(renderer);
   else if (victoryFlight.visible) renderer.render(scene, victoryFlight.camera);
@@ -1507,7 +1511,6 @@ function animate(now) {
     transitionRenderer.render(scene, camera, mapTransition.progress, reducedMotion.matches);
   } else renderer.render(scene, camera);
   updateBoostHud();
-  updateSleighRadar(dt);
   updateCameoSpeech();
 }
 

@@ -119,7 +119,7 @@ test('arena bonuses fill open ground and stay clear of reserved spots and each o
     try {
       const player = { ...world.spawn, radius: .736 };
       const [cache] = world.pickupPoints('sleigh', .85);
-      const reserved = (district.passageAmbushes ?? []).flatMap(({ goose, bonus }) => [goose, bonus]);
+      const reserved = world.passageAmbushes.flatMap(({ goose, bonus }) => [goose, bonus]);
       world.routeTo(player.x, player.z);
       const bonuses = placeArenaBonuses(world, player, cache, reserved, index + 1);
       assert.equal(bonuses.length, [9, 10, 11, 11][index], district.id);

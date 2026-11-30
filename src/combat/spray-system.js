@@ -1,4 +1,4 @@
-import { createLiquidStream } from './liquid.js';
+import { createEnemySpatialIndex, createLiquidStream } from './liquid.js';
 
 const SPREAD_ANGLE = .22;
 const STREAM_COLOR = '#ffd34c';
@@ -7,9 +7,11 @@ const POWER_COLOR = '#39ff14';
 // Own all jets as one weapon: input, power state and round cleanup must apply
 // to the side jets as well as the centre jet. Damage shares the caller's clock.
 export function createSpraySystem(scene, world, onHit, options) {
-  const centre = createLiquidStream(scene, world, onHit, options);
+  const enemyIndex = createEnemySpatialIndex(options.scale ?? 1);
+  const sharedOptions = { ...options, enemyIndex };
+  const centre = createLiquidStream(scene, world, onHit, sharedOptions);
   // Only the centre jet uses the optional trajectory preview.
-  const sideOptions = { ...options, showLandingMarker: false };
+  const sideOptions = { ...sharedOptions, showLandingMarker: false };
   const sides = [createLiquidStream(scene, world, onHit, sideOptions), createLiquidStream(scene, world, onHit, sideOptions)];
   const streams = [centre, ...sides];
   const facing = { dx: 0, dz: 0 };
@@ -25,6 +27,7 @@ export function createSpraySystem(scene, world, onHit, options) {
   return {
     update(dt, firing, emitter, direction, enemies, powerActive = false) {
       setPowered(powerActive);
+      if (firing || centre.hasParcels || (powered && sides.some(side => side.hasParcels))) enemyIndex.update(enemies);
       const state = centre.update(dt, firing, emitter, direction, enemies);
       if (powered) for (let i = 0; i < sides.length; i++) {
         const angle = (i ? 1 : -1) * SPREAD_ANGLE;
