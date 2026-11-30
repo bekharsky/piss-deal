@@ -1,6 +1,6 @@
 # Piss Deal
 
-**[Play in your browser](https://bekharsky.github.io/piss-deal/)**
+**[Play in your browser](https://piss-deal.online/)**
 
 A drone knocks Santa’s sleigh apart over Helsinki on Christmas Eve. You play Bad Bad Boy, the city’s famously mischievous sculpture. Recover all six pieces, fend off barnacle geese with a well-aimed spray, and get Santa back in the air.
 
@@ -42,4 +42,4 @@ The browser game uses JavaScript, Three.js, and Vite. Its code lives in [src/](.
 
 ## Credits
 
-The original *Bad Bad Boy* sculpture is by **Tommi Toija**. The source 3D model was posted by **Ari Savolainen**. Piss Deal is an independent game and claims no rights in the original sculpture or the source model. [Full model, sound, and music credits](./CREDITS.md) · [In-game credits](https://bekharsky.github.io/piss-deal/credits.html)
+The original *Bad Bad Boy* sculpture is by **Tommi Toija**. The source 3D model was posted by **Ari Savolainen**. Piss Deal is an independent game and claims no rights in the original sculpture or the source model. [Full model, sound, and music credits](./CREDITS.md) · [In-game credits](https://piss-deal.online/credits.html)

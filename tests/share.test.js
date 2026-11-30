@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bindShareButtons } from '../src/ui/share.js';
 
-const gameUrl = 'https://bekharsky.github.io/piss-deal/';
+const gameUrl = 'https://piss-deal.online/';
 
 function scoreShare(createCard) {
   const scoreButton = { addEventListener(type, listener) { this[type] = listener; } };

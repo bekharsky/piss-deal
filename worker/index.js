@@ -1,7 +1,7 @@
 import { renderScoreCard } from './share-card.js';
 import { listLeaderboardRuns, saveLeaderboardRun } from './leaderboard-runs.js';
 
-const GAME_PAGE_URL = 'https://bekharsky.github.io/piss-deal/';
+const GAME_PAGE_URL = 'https://piss-deal.online/';
 const ALLOWED_ORIGINS = new Set([
   'https://bekharsky.github.io',
   'http://127.0.0.1:5173',

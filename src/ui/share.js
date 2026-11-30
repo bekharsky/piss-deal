@@ -1,6 +1,6 @@
 import { createScoreCardFile } from './score-card-image.js';
 
-const GAME_URL = 'https://bekharsky.github.io/piss-deal/';
+const GAME_URL = 'https://piss-deal.online/';
 
 async function copyText(value) {
   if (navigator.clipboard?.writeText) {

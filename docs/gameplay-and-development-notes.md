@@ -1,6 +1,6 @@
 # Рабочие заметки об игре
 
-[Играть](https://bekharsky.github.io/piss-deal/) · [Описание и управление](../README.md) · [Модели и лицензии](../CREDITS.md)
+[Играть](https://piss-deal.online/) · [Описание и управление](../README.md) · [Модели и лицензии](../CREDITS.md)
 
 ## Текущее устройство
 
