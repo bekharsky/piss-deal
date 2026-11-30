@@ -439,14 +439,13 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, getHitTime =
     direction.set(facing.dx, 0, facing.dz).normalize();
     if (firing && !wasFiring) { batch++; heldTime = 0; emission = 0; previousOrigin.copy(origin); }
     if (!firing) { heldTime = 0; emission = 0; }
+    else heldTime = Math.min(CHARGE_TIME, heldTime + dt);
     setPressure();
     accumulator += dt;
     const steps = Math.floor(accumulator / STEP);
     for (let n = 0; n < steps; n++) {
       simulate(enemies);
       if (firing) {
-        heldTime = Math.min(CHARGE_TIME, heldTime + STEP);
-        setPressure();
         emissionOrigin.lerpVectors(previousOrigin, origin, (n + 1) / steps);
         emission += FLOW_RATE * STEP;
         while (emission >= 1) {

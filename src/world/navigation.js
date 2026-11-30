@@ -27,7 +27,7 @@ function crosses(c, x, y, z, tx, ty, tz, r) {
 }
 
 // Gameplay queries use simple collision data, independently of rendered meshes.
-export function createNavigation({ bounds, colliders = [], dynamicColliders = () => [] }) {
+export function createNavigation({ bounds, colliders = [], dynamicColliders = () => [], routeRadius: configuredRouteRadius = .56 }) {
   // Most spray segments and movement steps are much shorter than a block.
   // Short queries can use the static buckets they touch, even across a cell edge.
   const bucketSize = 6;
@@ -99,7 +99,7 @@ export function createNavigation({ bounds, colliders = [], dynamicColliders = ()
   const cells = width * depth;
   const distances = new Int32Array(cells), queue = new Uint32Array(cells), open = new Uint8Array(cells);
   const staticOpen = new Uint8Array(cells);
-  const routeRadius = .56;
+  const routeRadius = configuredRouteRadius;
   const cell = (x, z) => clamp(Math.floor(z - originZ), 0, depth - 1) * width + clamp(Math.floor(x - originX), 0, width - 1);
   const coords = i => ({ x: i % width + originX + .5, z: Math.floor(i / width) + originZ + .5 });
   const neighbours = i => [i % width > 0 ? i - 1 : -1, i % width < width - 1 ? i + 1 : -1, i >= width ? i - width : -1, i < cells - width ? i + width : -1].filter(n => n >= 0);
@@ -182,7 +182,7 @@ export function createNavigation({ bounds, colliders = [], dynamicColliders = ()
     }
   }
   function chase(x, z, tx, tz, ownDestination = false) {
-    if (lineClear(x, z, tx, tz, .54)) return { x: tx - x, z: tz - z };
+    if (lineClear(x, z, tx, tz, routeRadius)) return { x: tx - x, z: tz - z };
     let field = distances;
     if (ownDestination) {
       const target = nearestOpenCell(tx, tz);
@@ -198,7 +198,7 @@ export function createNavigation({ bounds, colliders = [], dynamicColliders = ()
     for (const i of [here, ...neighbours(here)]) if (open[i] && field[i] >= 0) {
       const p = coords(i);
       const value = field[i] + Math.hypot(p.x - x, p.z - z) * .2;
-      if (value < best && lineClear(x, z, p.x, p.z, .5)) { best = value; next = i; }
+      if (value < best && lineClear(x, z, p.x, p.z, routeRadius)) { best = value; next = i; }
     }
     const p = next < 0 ? { x, z } : coords(next);
     return { x: p.x - x, z: p.z - z };

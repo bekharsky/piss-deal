@@ -37,7 +37,7 @@ export function createMap(definition, build) {
       minZ: collider.minZ * horizontalScale,
       maxZ: collider.maxZ * horizontalScale,
     }));
-    const navigation = createNavigation({ bounds, colliders, dynamicColliders: content.dynamicColliders });
+    const navigation = createNavigation({ bounds, colliders, dynamicColliders: content.dynamicColliders, routeRadius: definition.routeRadius });
     const visibility = createBuildingVisibility(content.buildings ?? []);
     let disposed = false;
     const map = {

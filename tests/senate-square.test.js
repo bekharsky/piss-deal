@@ -250,11 +250,14 @@ test('ground holiday sculptures block movement on every arena', () => {
   for (const [id, [fromX, fromZ], [x, z]] of displays) {
     const map = maps.find(definition => definition.id === id).create();
     try {
-      const actor = { x: fromX, z: fromZ };
-      assert.ok(map.canStandAt(fromX, fromZ, .5), `${id} has room beside the figure`);
-      assert.ok(!map.canStandAt(x, z, .5), `${id} blocks the figure footprint`);
-      map.move(actor, x - fromX, z - fromZ, .5);
-      assert.deepEqual(actor, { x: fromX, z: fromZ }, `${id} rejects movement through the figure`);
+      const scale = map.horizontalScale ?? 1;
+      const start = { x: fromX * scale, z: fromZ * scale };
+      const target = { x: x * scale, z: z * scale };
+      const actor = { ...start };
+      assert.ok(map.canStandAt(start.x, start.z, .5), `${id} has room beside the figure`);
+      assert.ok(!map.canStandAt(target.x, target.z, .5), `${id} blocks the figure footprint`);
+      map.move(actor, target.x - start.x, target.z - start.z, .5);
+      assert.deepEqual(actor, start, `${id} rejects movement through the figure`);
     } finally {
       map.dispose();
     }

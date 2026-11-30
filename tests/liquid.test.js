@@ -26,7 +26,7 @@ function setup(refraction = true, options = {}) {
   const emitter = new THREE.Object3D();
   emitter.position.set(0, 1.23, 0);
   const facing = { dx: 0, dz: 1 };
-  const surface = scene.children.find(mesh => mesh.material?.isMeshPhysicalMaterial && !mesh.isInstancedMesh);
+  const surface = scene.children.find(mesh => mesh.userData.prewarm && mesh.geometry?.isBufferGeometry && !mesh.isInstancedMesh);
   const droplets = scene.children.find(mesh => mesh.isInstancedMesh);
   const advance = (frames, firing, enemies = []) => {
     let state;
@@ -157,12 +157,13 @@ test('stream and drops appear, finish falling after release, and reset for anoth
   assert.equal(droplets.visible, true);
 });
 
-test('disabling refraction preserves gloss, pressure, range, and collision damage', () => {
+test('opaque liquid preserves pressure, range, and collision damage', () => {
   const desktop = setup(), mobile = setup(false);
-  assert.equal(desktop.surface.material.transmission, .16);
-  assert.equal(mobile.surface.material.transmission, 0);
-  for (const property of ['clearcoat', 'roughness', 'opacity', 'transparent']) {
-    assert.equal(mobile.surface.material[property], desktop.surface.material[property]);
+  for (const liquid of [desktop, mobile]) {
+    assert.equal(liquid.surface.material.isMeshStandardMaterial, true);
+    assert.equal(liquid.surface.material.transparent, false);
+    assert.equal(liquid.surface.material.opacity, 1);
+    assert.equal(liquid.surface.material.transmission, undefined);
   }
   const enemy = () => ({ alive: true, x: 0, z: 1, hitHeight: .3, size: .43 });
   assert.deepEqual(mobile.advance(90, true, [enemy()]), desktop.advance(90, true, [enemy()]));

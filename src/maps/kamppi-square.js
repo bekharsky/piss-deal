@@ -16,11 +16,12 @@ export const kamppiSquareMap = {
   id: 'kamppi',
   name: 'Amos Rex',
   horizontalScale: HORIZONTAL_SCALE,
+  routeRadius: .76,
   spawn: { x: -20, z: 34, heading: Math.atan2(3, 1) },
   bounds: { minX: -43, maxX: 43, minZ: -43, maxZ: 68.5 },
   openingCameoRoute: [[-17, 28], [-19.2, 33]],
   passageAmbushes: LASIPALATSI_PASSAGES.map(({ x }) => ({
-    goose: { x: x + Math.sign(x) * 1.25, z: 53.4 },
+    goose: { x, z: 54 },
     bonus: { x, z: 51.3, kind: x < 0 ? 'skates' : 'battery' },
   })),
   // Hidden entrances lead into and around Narinkkatori.
@@ -32,7 +33,8 @@ export const kamppiSquareMap = {
     [[-18, 13.5], [-21, 13.5], [-21, 24.2], [-14, 24.2], [-9, 24.2]],
   ],
   pickups: {
-    sleigh: [{ x: -35, z: 43 }],
+    // Hide the cache behind the Lasipalatsi facade from the opening view.
+    sleigh: [{ x: -35, z: -29 }],
     medkit: [{ x: -2, z: 6 }, hidden(-12, -39), hidden(-16, 8), hidden(25, 27), hidden(-5, 57.5)],
     battery: [hidden(12, -39), hidden(-12, 8), hidden(-8, 8), hidden(18, 57.5)],
     skates: [{ x: 23, z: 8 }],
@@ -91,14 +93,14 @@ function buildKamppi(root) {
   for (let x = -26.25; x <= 26.25; x += 3.75) obstacle(x, -19.91, .16, .16, 3.75);
   // A low glazed return joins the mall and gives the western walk a street
   // frontage, rather than leaving a broad strip of empty plaza beside it.
-  const gallery = createKamppiCityBlock({ name: 'Kamppi west gallery', x: -31.5, z: -12, width: 22, depth: 7, height: 4.3, color: '#8b9d91', turn: -Math.PI / 2, glass: true });
+  const gallery = createKamppiCityBlock({ name: 'Kamppi west gallery', x: -31.5, z: -8, width: 22, depth: 7, height: 4.3, color: '#8b9d91', turn: -Math.PI / 2, glass: true });
   const shades = createSceneryModel('Gallery canopies');
   for (const x of [-7, 0, 7]) {
     shades.box('#d9d1b4', x, 2.4, 4.05, 5.1, .12, 1.2);
     shades.box('#6d8777', x, 2.3, 4.62, 5.1, .18, .08);
   }
   gallery.add(shades.finish({ vertexColors: true })); addBuilding(gallery);
-  obstacle(-31.5, -12, 7.3, 22.3, 4.5);
+  obstacle(-31.5, -8, 7.3, 22.3, 4.5);
   const chapel = createKamppiChapel(); addBuilding(chapel);
   const { x: chapelX, z: chapelZ } = chapel.position;
   for (let dz = -3.75; dz < 3.75; dz += .5) {
@@ -124,7 +126,7 @@ function buildKamppi(root) {
   obstacle(-27, 46.5, 6.3, 10.3, 5.4); obstacle(27, 46.5, 6.3, 10.3, 4.3);
   const clock = createLasipalatsiClockTower(); addBuilding(clock);
   obstacle(clock.position.x, clock.position.z, 2.3, 2.3, 16.3);
-  for (const [x, z, radius, height] of [[-10, 31.5, 4.1, 2], [8, 29.5, 3.4, 1.7], [16, 40, 4.3, 2.5], [-12, 42, 3.4, 2], [0, 45, 2.8, 1.6]]) {
+  for (const [x, z, radius, height] of [[-10, 31.5, 4.1, 2], [8, 29.5, 3.4, 1.7], [16, 40, 4.3, 2.5], [-12, 42, 2.5, 2], [0, 45, 2.8, 1.6]]) {
     addBuilding(createAmosRexMound(x, z, radius, height));
     // Flat-ground gameplay routes around the real skylight hills.
     for (let dz = -Math.ceil(radius); dz < radius; dz++) {
@@ -148,10 +150,10 @@ function buildKamppi(root) {
   const blocks = [
     { name: 'Scandic Simonkentta backdrop', x: -51, z: 8, width: 36, depth: 12, height: 13, color: '#6e8986', turn: Math.PI / 2, glass: true },
     { name: 'Simonkatu corner backdrop', x: -52, z: -32, width: 20, depth: 14, height: 8, color: '#c1aa92', turn: Math.PI / 2 },
-    { name: 'Forum side backdrop', x: -52, z: 44, width: 28, depth: 14, height: 11, color: '#bfaa95', turn: Math.PI / 2 },
+    { name: 'Forum side backdrop', x: -58, z: 44, width: 28, depth: 14, height: 11, color: '#bfaa95', turn: Math.PI / 2 },
     { name: 'Hotel Presidentti backdrop', x: 51, z: -16, width: 40, depth: 12, height: 15, color: '#949c91', turn: -Math.PI / 2 },
     { name: 'Salomonkatu offices backdrop', x: 48, z: 22, width: 28, depth: 12, height: 12, color: '#777f78', turn: -Math.PI / 2, glass: true },
-    { name: 'Arkadiankatu corner backdrop', x: 48, z: 48, width: 16, depth: 12, height: 10, color: '#d1bca2', turn: -Math.PI / 2 },
+    { name: 'Arkadiankatu corner backdrop', x: 57, z: 48, width: 16, depth: 12, height: 10, color: '#d1bca2', turn: -Math.PI / 2 },
     { name: 'Kamppi rear block west', x: -54, z: -53, width: 20, depth: 14, height: 9, color: '#cab79b' },
     { name: 'Simonkatu distant block', x: -54, z: -76, width: 26, depth: 12, height: 12, color: '#acb2a4' },
     { name: 'Kamppi rear block centre', x: -7, z: -53, width: 30, depth: 14, height: 13, color: '#a9b4aa', glass: true },
@@ -363,7 +365,7 @@ function buildKamppi(root) {
     wreaths: [-11, 11].flatMap(x => [-15, -8, 0, 6].map(z => ({ x, y: 5.05, z }))),
     groundFigures: {
       trees: [{ x: -22, z: -3, scale: .62 }, { x: -7, z: 56.9, scale: .77 }, { x: 26, z: 66.3, scale: .75 }],
-      cones: [[-25.5, -6, 1.03], [-17.5, -5.6, .82], [-2.9, -18, .83], [13, -1.7, .84],
+      cones: [[-32, -24, 1.03], [-17.5, -5.6, .82], [-2.9, -18, .83], [13, -1.7, .84],
         [28, 3.5, .88], [-33, 28, 1.06], [7.7, 39.8, .98], [35, 39.5, .92],
         [-30, 57.3, .92], [6.5, 57.3, .86], [30, 57.3, .88], [-28, 66.4, .92], [13, 66.4, .9]]
         .map(([x, z, scale]) => ({ x, z, scale })),

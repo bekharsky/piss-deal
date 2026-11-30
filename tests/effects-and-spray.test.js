@@ -43,7 +43,7 @@ test('power cleanup hides every jet and resets its colour for a restart or runne
   const scene = new THREE.Scene();
   const spray = createSpraySystem(scene, { lineClear3D: () => true }, () => {}, { refraction: false });
   const emitter = new THREE.Object3D(); emitter.position.y = 1.3;
-  const surfaces = scene.children.filter(mesh => mesh.material?.isMeshPhysicalMaterial && !mesh.isInstancedMesh);
+  const surfaces = scene.children.filter(mesh => mesh.userData.prewarm && mesh.geometry?.isBufferGeometry && !mesh.isInstancedMesh);
   const advance = (powered, frames = 60) => {
     let state;
     for (let i = 0; i < frames; i++) state = spray.update(1 / 60, true, emitter, { dx: 0, dz: 1 }, [], powered);
@@ -80,7 +80,7 @@ test('liquid uploads only the visible part of geometry and instance buffers', ()
   const stream = createLiquidStream(scene, { lineClear3D: () => true }, () => {}, { refraction: false });
   const emitter = new THREE.Object3D(); emitter.position.y = 1.3;
   for (let i = 0; i < 30; i++) stream.update(1 / 60, true, emitter, { dx: 0, dz: 1 }, []);
-  const surface = scene.children.find(mesh => mesh.material?.isMeshPhysicalMaterial && !mesh.isInstancedMesh);
+  const surface = scene.children.find(mesh => mesh.userData.prewarm && mesh.geometry?.isBufferGeometry && !mesh.isInstancedMesh);
   const droplets = scene.children.find(mesh => mesh.isInstancedMesh);
   for (const attribute of [surface.geometry.attributes.position, surface.geometry.attributes.normal, surface.geometry.index, droplets.instanceMatrix]) {
     assert.equal(attribute.updateRanges.length, 1);

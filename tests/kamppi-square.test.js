@@ -135,6 +135,7 @@ test('surrounding city stays outside combat bounds, keeps tram portals clear and
   assert.ok(city.children.length >= 10, 'Street walls surround the district');
   const bounds = map.bounds;
   const tramZ = 61.5 * S;
+  const tramHalfWidth = 52 * S;
   for (const block of city.children) {
     const box = new THREE.Box3().setFromObject(block);
     if (['Salomonkatu offices backdrop', 'Arkadiankatu corner backdrop'].includes(block.name)) {
@@ -142,7 +143,9 @@ test('surrounding city stays outside combat bounds, keeps tram portals clear and
     } else {
       assert.ok(box.max.x < bounds.minX || box.min.x > bounds.maxX || box.max.z < bounds.minZ || box.min.z > bounds.maxZ, `${block.name} stays outside the playable map`);
     }
-    assert.ok(box.max.z < tramZ - 1 || box.min.z > tramZ + 1, `${block.name} leaves the tram entry and exit clear`);
+    assert.ok(box.max.x < -tramHalfWidth - 1 || box.min.x > tramHalfWidth + 1
+      || box.max.z < tramZ - 1 || box.min.z > tramZ + 1,
+    `${block.name} leaves the tram entry and exit clear`);
   }
   const camera = new THREE.PerspectiveCamera(56, 1, .1, 150), hero = new THREE.Group();
   hero.position.set(0, 0, 67 * S); camera.position.set(0, 12, 82 * S); camera.lookAt(0, 2, 67 * S);
@@ -156,7 +159,7 @@ test('surrounding city stays outside combat bounds, keeps tram portals clear and
 
 test('both sides of Kasarmi connect the playable squares and the far tram edge', () => {
   const map = kamppiSquareMap.create();
-  for (const [x, z] of [{ x: -22, z: 27 }, { x: 35.8, z: 27 }, { x: 0, z: 35 }, { x: 8, z: 43 }, { x: 35.8, z: 61.5 }, { x: -35, z: 61.5 }].map(({ x, z }) => ({ x: x * S, z: z * S }))) {
+  for (const { x, z } of [{ x: -22, z: 27 }, { x: 35.8, z: 27 }, { x: 0, z: 35 }, { x: 8, z: 43 }, { x: 35.8, z: 61.5 }, { x: -35, z: 61.5 }].map(({ x, z }) => ({ x: x * S, z: z * S }))) {
     const point = { x, z };
     map.routeTo(point.x, point.z);
     const actor = { ...map.spawn };
