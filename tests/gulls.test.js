@@ -324,21 +324,21 @@ test('the tram warning gull approaches on the correct track, follows the hero an
     gulls.updateTramWarning(10.6, tram, x);
     assert.ok(Math.abs(cue.position.x - x) < .03);
     const trailedDistance = cue.position.z;
-    gulls.updateTramWarning(11.05, tram, x / 2);
+    gulls.updateTramWarning(11.62, tram, x / 2);
     assert.ok(Math.abs(cue.position.x - x / 2) < .03, 'The gull follows a change of lane');
     assert.equal(cue.position.z, trailedDistance, 'The gull holds a short distance behind the hero');
     for (const camera of cameras) assert.ok(Math.abs(cue.position.clone().project(camera).y) < 1);
-    gulls.updateTramWarning(11.55, tram, -x);
+    gulls.updateTramWarning(12.0, tram, -x);
     assert.ok(Math.abs(cue.position.x) < Math.abs(x / 2));
     assert.ok(Math.sign(cue.position.x) === Math.sign(x), 'The bird banks toward center as the hero steers away');
-    gulls.updateTramWarning(12.65, tram, -x);
+    gulls.updateTramWarning(13.2, tram, -x);
     for (const camera of cameras) assert.ok(cue.position.clone().project(camera).y > 1);
-    gulls.updateTramWarning(12.72, tram, -x);
+    gulls.updateTramWarning(13.27, tram, -x);
     assert.equal(cue.visible, false);
     assert.equal(gulls.birds.length, RUNNER_GULL_COUNT);
     gulls.updateTramWarning(10.5, { ...tram, hit: true }, x);
     assert.equal(cue.visible, false);
   }
-  assert.deepEqual(calls, ['attack', 'attack']);
+  assert.deepEqual(calls, ['tram', 'tram']);
   gulls.dispose();
 });

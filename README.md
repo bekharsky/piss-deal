@@ -9,7 +9,7 @@ A drone knocks Santa’s sleigh apart over Helsinki on Christmas Eve. You play B
 West Harbor → Baana Run → Amos Rex → Central Station → Aleksanterinkatu → Senate Square
 
 - **Search the districts.** Sleigh parts are hidden in four arenas, with geese guarding each hiding place. The sleigh icon in the top-left turns blue when you’re far from the part and red as you get closer.
-- **Run the routes.** In Baana and Aleksanterinkatu, the part waits at the finish. Change lanes to dodge roadworks, cyclists, and scooters. On Aleksanterinkatu, a seagull swoops in along the track of an approaching tram, briefly chases you, then banks toward the center.
+- **Run the routes.** In Baana and Aleksanterinkatu, the part waits at the finish. Change lanes to dodge roadworks, cyclists, and scooters. On Aleksanterinkatu, a seagull chases you when a tram is about to catch up on your track. When the gull banks toward the center, move off the rails.
 - **Finish the sleigh.** Each piece fits into place in a short assembly scene. Once you have all six, watch Santa take off from Senate Square, then see and share your score.
 
 ## Controls

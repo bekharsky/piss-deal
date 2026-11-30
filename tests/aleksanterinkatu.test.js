@@ -67,7 +67,7 @@ test('the opening tram pair leaves the center lane free', () => {
 
 // Use only the information a player can see: longitudinal traffic and the
 // marked lanes of each warned side-street approach. No invulnerability or kills.
-function steer(run) {
+function steer(run, preferredTrack) {
   const state = run.state;
   const rear = state.traffic.find(a => a.rear && !a.passed);
   if (rear) { run.dodge(rear.safeLane - state.lane); return; }
@@ -81,7 +81,8 @@ function steer(run) {
       run.dodge(opposite - state.lane); return;
     }
   }
-  if (next) run.dodge(next.safeLane - state.lane);
+  const lane = preferredTrack !== undefined && !closeTraffic && state.distance >= 100 ? preferredTrack : next?.safeLane;
+  if (lane !== undefined) run.dodge(lane - state.lane);
 }
 
 test('tram and cross-scooter traffic leaves a complete safe route across frame rates', () => {
@@ -112,36 +113,84 @@ test('tram and cross-scooter traffic leaves a complete safe route across frame r
     assert.equal(run.state.distance, ALEKSI_LENGTH);
     assert.equal(warnings, ALEKSI_CROSSINGS.length);
     assert.equal(crosses, ALEKSI_CROSSINGS.length * 2);
-    assert.equal(rearTrams.size, 1);
+    assert.ok(rearTrams.size <= 1);
     assert.deepEqual([...sideWarnings].sort(), ['left', 'right']);
   }
   assert.ok(centerCrossing);
   assert.deepEqual([...courseKinds].sort(), ['barrier', 'bike', 'cone', 'goose', 'scooter', 'tram']);
 });
 
-test('the rear tram gives two seconds of warning and leaves the center lane clear through the overtake', () => {
+function rearTramFixture() {
+  const run = createRunnerRun({
+    ...aleksanterinkatuMap.runner, random: () => .2, tramChance: 0,
+    roadworkKinds: [], riderKinds: [CAMEO_KINDS[0]],
+  });
+  Object.assign(run.state, { distance: 155, elapsed: 15 });
+  Object.assign(run.state.crossings[0], { phase: 'clear', launched: 2 });
+  return run;
+}
+
+test('the rear tram waits for the hero to be on either track and for the oncoming tram to clear', () => {
+  for (const direction of [-1, 1]) {
+    const run = rearTramFixture();
+    const { state } = run;
+    run.update(.1);
+    assert.ok(!state.traffic.some(agent => agent.rear), 'There is no trap in the center lane');
+
+    const front = { id: -1, lane: 1 - direction, kind: 'tram', x: -direction * 2.2,
+      progress: state.distance + 5, speed: 7.5, alive: true };
+    state.traffic.push(front);
+    run.dodge(direction);
+    for (let i = 0; i < 24; i++) {
+      assert.equal(run.update(1 / 60).crash, null);
+      assert.ok(!state.traffic.some(agent => agent.rear), 'An oncoming tram on either track postpones the overtake');
+    }
+    assert.equal(state.x, direction * 2.2);
+    run.update(.5);
+    const rear = state.traffic.find(agent => agent.rear);
+    assert.equal(rear?.x, state.x);
+    assert.equal(rear.safeLane, 1);
+    assert.ok(front.progress + trafficProfile('tram').depth < state.distance);
+  }
+});
+
+test('the full course leaves an opening for the overtake as the player chooses to run on either track', () => {
+  for (const [seed, track] of [[5001, 0], [5002, 2]]) {
+    const run = createRunnerRun({ ...aleksanterinkatuMap.runner, random: seeded(seed) });
+    const { state } = run;
+    let sawRear = false;
+    while (!state.finished && !sawRear) {
+      steer(run, track);
+      assert.equal(run.update(1 / 60).crash, null);
+      const rear = state.traffic.find(agent => agent.rear);
+      if (rear) {
+        sawRear = true;
+        assert.equal(rear.lane, state.lane);
+        assert.ok(Math.abs(rear.x - state.x) <= .3);
+        assert.ok(!state.traffic.some(agent => agent.kind === 'tram' && !agent.rear
+          && agent.progress + trafficProfile('tram').depth >= state.distance));
+      }
+    }
+    assert.ok(sawRear);
+  }
+});
+
+test('the rear tram gives over two seconds of warning and leaves the center lane clear', () => {
   for (const throttle of [-1, 1]) {
-    const run = createRunnerRun({ ...aleksanterinkatuMap.runner, random: seeded(42) });
+    const run = rearTramFixture();
     const { state } = run;
     run.setThrottle(throttle);
-    let overtake, passedAhead = false;
-    while (!state.finished) {
-      const rear = state.traffic.find(agent => agent.rear && !agent.passed);
-      if (rear) {
-        if (!overtake) {
-          const warningTime = (state.distance - rear.progress - trafficProfile('tram').depth) / (-rear.speed - state.speed);
-          assert.ok(warningTime >= 2);
-          assert.ok(TRAM_LANES.includes(rear.x));
-          overtake = rear;
-        }
-        run.dodge(1 - state.lane);
-      } else steer(run);
-      const result = run.update(1 / 60);
-      assert.equal(result.crash, null);
-      assert.equal(result.hits, 0);
-      if (overtake?.passed && overtake.progress > state.distance) passedAhead = true;
-    }
-    assert.ok(passedAhead);
+    run.dodge(-1);
+    run.update(.2);
+    const rear = state.traffic.find(agent => agent.rear);
+    assert.ok(rear);
+    const warningTime = (rear.z - trafficProfile('tram').depth) / (-rear.speed - state.speed);
+    assert.ok(warningTime >= 2);
+    run.dodge(1);
+    const result = run.update(4);
+    assert.equal(result.crash, null);
+    assert.equal(result.hits, 0);
+    assert.ok(rear.passed && rear.progress > state.distance);
     run.reset();
     assert.ok(!state.traffic.some(agent => agent.rear));
   }
@@ -149,51 +198,48 @@ test('the rear tram gives two seconds of warning and leaves the center lane clea
 
 test('a reaction after the rear tram nose enters the frame leaves time to dodge', () => {
   for (const [width, height, touch] of [[1440, 900, false], [844, 390, true]]) for (const throttle of [-1, 1]) {
-    const run = createRunnerRun({ ...aleksanterinkatuMap.runner, random: seeded(42) });
+    const run = rearTramFixture();
     run.setThrottle(throttle);
+    run.dodge(-1);
+    run.update(.2);
+    const { state } = run;
+    const rear = state.traffic.find(agent => agent.rear);
+    assert.ok(rear);
     const rig = createGameCamera();
     rig.resize(width, height, touch);
-    const { state } = run;
     const nose = new THREE.Vector3();
     let revealedAt = Infinity, dodged = false;
-    while (!state.finished) {
-      const rear = state.traffic.find(agent => agent.rear && !agent.passed);
-      if (rear) {
-        if (revealedAt === Infinity) {
-          rig.frameRunner(run.pace, 0, true, true);
-          nose.set(rear.x, 2.36, rear.z - TRAM_CAR_OFFSET - TRAM_CAR_HALF_LENGTH).project(rig.camera);
-          if (Math.abs(nose.x) < 1 && Math.abs(nose.y) < .95 && Math.abs(nose.z) < 1) {
-            revealedAt = state.elapsed;
-            const remaining = (rear.z - trafficProfile('tram').depth) / (-rear.speed - state.speed);
-            assert.ok(remaining >= .4 && remaining < .9, `Nose gives ${remaining} seconds`);
-          }
+    while (!rear.passed && state.distance < 250) {
+      if (revealedAt === Infinity) {
+        rig.frameRunner(run.pace, 0, true, true);
+        nose.set(rear.x, 2.36, rear.z - TRAM_CAR_OFFSET - TRAM_CAR_HALF_LENGTH).project(rig.camera);
+        if (Math.abs(nose.x) < 1 && Math.abs(nose.y) < .95 && Math.abs(nose.z) < 1) {
+          revealedAt = state.elapsed;
+          const remaining = (rear.z - trafficProfile('tram').depth) / (-rear.speed - state.speed);
+          assert.ok(revealedAt - rear.spawnTime > 1.65, 'The nose appears after the gull starts to bank');
+          assert.ok(remaining >= .4 && remaining < .9, `Nose gives ${remaining} seconds`);
         }
-        dodged ||= state.elapsed >= revealedAt + .24;
-        run.dodge((dodged ? 1 : rear.lane) - state.lane);
-      } else steer(run);
-      const result = run.update(1 / 60);
-      assert.equal(result.crash, null);
+      }
+      if (!dodged && state.elapsed >= revealedAt + .24) {
+        dodged = true;
+        run.dodge(1);
+      }
+      assert.equal(run.update(1 / 60).crash, null);
     }
-    assert.ok(dodged);
+    assert.ok(dodged && rear.passed);
   }
 });
 
 test('staying in the rear tram track causes a collision before the tram passes', () => {
-  const run = createRunnerRun({ ...aleksanterinkatuMap.runner, random: seeded(42) });
-  const { state } = run;
-  while (!state.finished) {
-    const rear = state.traffic.find(agent => agent.rear);
-    if (rear) run.dodge(rear.lane - state.lane);
-    else steer(run);
-    const result = run.update(1 / 60);
-    if (result.crash) {
-      assert.ok(rear?.hit);
-      assert.equal(result.crash.kind, 'tram');
-      assert.ok(state.elapsed - rear.spawnTime >= 2);
-      return;
-    }
-  }
-  assert.fail('The tram should catch a runner who remains on its track');
+  const run = rearTramFixture();
+  run.dodge(1);
+  run.update(.2);
+  const rear = run.state.traffic.find(agent => agent.rear);
+  assert.ok(rear);
+  const result = run.update(3);
+  assert.ok(rear.hit);
+  assert.equal(result.crash?.kind, 'tram');
+  assert.ok(run.state.elapsed - rear.spawnTime >= 2);
 });
 
 test('the Aleksi camera raises the hero on desktop and mobile', () => {

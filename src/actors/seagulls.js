@@ -3,10 +3,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createGullFlight, RUNNER_GULL_COUNT } from './gull-flight.js';
 import { disposeObject } from '../world/dispose.js';
 
-const TRAM_CUE_CALL = .2;
+const TRAM_CUE_CALL = .36;
 const TRAM_CUE_CATCH_UP = .55;
-const TRAM_CUE_BANK = 1.08;
-const TRAM_CUE_DURATION = 2.7;
+const TRAM_CUE_BANK = 1.65;
+const TRAM_CUE_DURATION = 3.25;
 const TRAM_CUE_TRAIL = 2.65;
 
 function tramGullHeight(age) {
@@ -105,13 +105,13 @@ export function createSeagulls(scene, world, callbacks = {}) {
       chaseX = playerX;
       bird.position.x = tram.x;
     }
-    if (lastCueAge < TRAM_CUE_CALL && age >= TRAM_CUE_CALL) callbacks.onCall?.('attack');
+    if (lastCueAge < TRAM_CUE_CALL && age >= TRAM_CUE_CALL) callbacks.onCall?.('tram');
     const dt = Math.max(age - lastCueAge, 0);
     // Approach from the occupied rail, shadow the runner, then show the escape
     // route while the tram's front is still below the camera frame.
     if (age < TRAM_CUE_BANK) chaseX = THREE.MathUtils.damp(chaseX, playerX, 9, dt);
     const caughtUp = THREE.MathUtils.smoothstep(age, .19, TRAM_CUE_CATCH_UP);
-    const bank = THREE.MathUtils.smoothstep(age, TRAM_CUE_BANK, 1.7);
+    const bank = THREE.MathUtils.smoothstep(age, TRAM_CUE_BANK, 2.12);
     const x = THREE.MathUtils.lerp(tram.x, chaseX, caughtUp) * (1 - bank);
     const lateral = dt > 0 ? (x - bird.position.x) / dt : 0;
     const climb = (tramGullHeight(age + .02) - tramGullHeight(age - .02)) / .04;

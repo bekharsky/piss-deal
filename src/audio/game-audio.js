@@ -247,9 +247,9 @@ export function createGameAudio() {
 
   function gull(cue) {
     if (!ready()) return;
-    const now = context.currentTime, attack = cue === 'attack';
+    const now = context.currentTime, attack = cue === 'attack' || cue === 'tram';
     if (!attack && (now < nextGull || Math.random() > .5)) return;
-    if (playClip(attack ? 'gullAttack' : 'gullFlight', attack ? .62 : .52, .95 + Math.random() * .14)) {
+    if (playClip(attack ? 'gullAttack' : 'gullFlight', attack ? .62 : .52, cue === 'tram' ? 1 : .95 + Math.random() * .14)) {
       nextGull = now + 1.5;
       if (attack) duckMusic(.65);
     }

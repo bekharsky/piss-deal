@@ -26,8 +26,11 @@ const PASSERBY_LANE_OFFSET = 1.35;
 const CAMEO_JOG_SPEED = 2.8;
 const FIRST_BUSY_CAMEO_DISTANCE = 22;
 const RUNNER_COLLISION_DAMAGE = 1;
-const REAR_TRAM_LEAD = 29;
+const REAR_TRAM_LEAD = 34;
 const REAR_TRAM_CLOSING_SPEED = 10;
+const REAR_TRAM_PASS_SPEED = 16;
+const REAR_TRAM_ACCEL_TIME = .4;
+const REAR_TRAM_TRACK_TOLERANCE = .3;
 const REAR_TRAM_EXIT_GAP = 120;
 const REAR_TRAM_JUNCTION_BUFFER = 15;
 
@@ -44,7 +47,9 @@ const PROFILES = {
   trench: { halfLength: 2.8, width: 1.65, depth: 3.4, size: 1.2, hitHeight: .3 },
   tram: { halfLength: 7.6, width: 1.75, depth: 8.15, size: 1.3, hitHeight: 1.7 },
 };
-const REAR_TRAM_PASS_TIME = (REAR_TRAM_LEAD + PROFILES.tram.depth + .6) / REAR_TRAM_CLOSING_SPEED;
+const REAR_TRAM_APPROACH_TIME = (REAR_TRAM_LEAD - PROFILES.tram.depth) / REAR_TRAM_CLOSING_SPEED;
+const REAR_TRAM_PASS_TIME = REAR_TRAM_APPROACH_TIME
+  + (2 * PROFILES.tram.depth + .6 + (REAR_TRAM_PASS_SPEED - REAR_TRAM_CLOSING_SPEED) * REAR_TRAM_ACCEL_TIME / 2) / REAR_TRAM_PASS_SPEED;
 export const trafficProfile = kind => PROFILES[kind] ?? PROFILES.bike;
 
 // Progress runs forward along the course; oncoming traffic decreases progress.
@@ -211,13 +216,42 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
     return !goose && roadworkKinds.length > 0 && roadworkLanes.length > 0
       && (variety ? random() < Math.min(.98, encounter.roadworkChance + (busy ? .1 : 0)) : choose(4) === 0);
   }
-  function row(rear) {
+  function overtakeEnd(start, passTime) {
+    const brakeSpeed = state.cruiseSpeed * RUNNER_BRAKE;
+    const timeUntilStart = (start - state.distance) / brakeSpeed;
+    const boostSpeed = Math.min(speedLimit, state.cruiseSpeed + (timeUntilStart + passTime) * acceleration) * RUNNER_BOOST;
+    return start + boostSpeed * passTime;
+  }
+
+  function rearTramTrack() {
+    const x = lanes[state.lane];
+    return tramLanes.includes(x) && Math.abs(state.x - x) <= REAR_TRAM_TRACK_TOLERANCE ? x : undefined;
+  }
+
+  function rearTramWindow(track) {
+    let start = Math.max(rearTramEligible, state.distance);
+    while (start <= state.distance + RUNNER_MOVING_LEAD) {
+      const end = overtakeEnd(start, REAR_TRAM_PASS_TIME);
+      if (end > length - 35) break;
+      const crossing = crossings.find(c =>
+        c.progress + REAR_TRAM_JUNCTION_BUFFER > start && c.progress - REAR_TRAM_JUNCTION_BUFFER < end);
+      if (!crossing) return { start, end };
+      // Reserve the chosen stretch before the player commits to a lane.
+      // Reserve a later stretch only while the player is actually on a track.
+      if (track === undefined) break;
+      start = crossing.progress + REAR_TRAM_JUNCTION_BUFFER;
+    }
+    return null;
+  }
+
+  function row(rear, rearWindow) {
     const encounter = encounters.row();
     const choices = [safeLane - 1, safeLane, safeLane + 1].filter(lane => lane >= 0 && lane < lanes.length);
     const openingPair = openingTrams && tramChance > 0 && state.distance < 1;
     const goose = !openingPair && hasGeese && state.distance >= nextGeese;
     const priorityRoadworks = limitedRoadworks && state.distance >= nextRoadwork && rollRoadworks(goose, encounter);
     const tram = openingPair || (!goose && !priorityRoadworks && tramChance > 0 && state.distance >= tramStartDelay && random() < encounter.tramChance);
+    if (tram && rear && state.elapsed - rear.spawnTime < REAR_TRAM_APPROACH_TIME) return false;
     const roadworks = priorityRoadworks || (!limitedRoadworks && !tram && rollRoadworks(goose, encounter));
     const speed = tram ? 7.5 : roadworks ? 0 : goose ? 3.35 : encounter.riderSpeed;
     // Reserve arrival times, not world-space spacing: parked roadworks and
@@ -244,16 +278,9 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
     const guestTargetX = guest?.panicSide === undefined
       ? guest?.jogX ?? guest?.x
       : guest.panicSide * cameoShoulder;
-    const rearStart = rear ? state.distance : rearTramEligible;
-    let rearEnd = Infinity;
-    if (rearStart < Infinity) {
-      // Even under braking followed by a boost, later rows can approach as
-      // soon as the tram's tail has cleared the runner.
-      const rearPassTime = rear ? (rear.z + PROFILES.tram.depth + .6) / REAR_TRAM_CLOSING_SPEED : REAR_TRAM_PASS_TIME;
-      const timeUntilRear = Math.max(0, rearStart - state.distance) / minSpeed;
-      const rearBoostSpeed = Math.min(speedLimit, state.cruiseSpeed + (timeUntilRear + rearPassTime) * acceleration) * RUNNER_BOOST;
-      rearEnd = rearStart + rearBoostSpeed * rearPassTime;
-    }
+    const rearStart = rear ? state.distance : rearWindow?.start ?? Infinity;
+    const remainingPass = rear ? Math.max(0, REAR_TRAM_PASS_TIME - (state.elapsed - rear.spawnTime)) : 0;
+    const rearEnd = rear ? overtakeEnd(rearStart, remainingPass) : rearWindow?.end ?? Infinity;
     const candidates = [];
     for (let lane = 0; lane < lanes.length; lane++) {
       if (tram && !tramLanes.includes(lanes[lane])) continue;
@@ -275,7 +302,7 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
       const gap = progress - state.distance;
       const meetFrom = gap * minSpeed / (minSpeed + speed), meetTo = gap * maxSpeed / (maxSpeed + speed);
       if (state.distance + meetTo + profile.depth >= rearStart
-        && state.distance + meetFrom - profile.depth <= rearEnd) continue;
+        && ((tram && rearWindow) || state.distance + meetFrom - profile.depth <= rearEnd)) continue;
       if (crossings.some(c => c.phase !== 'clear'
         && c.progress - state.distance + 22 + profile.depth >= meetFrom
         && c.progress - state.distance - 22 - profile.depth <= meetTo)) continue;
@@ -300,24 +327,19 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
     return true;
   }
 
-  function spawnRearTram() {
-    if (state.distance < rearTramEligible || state.traffic.length >= TRAFFIC_CAPACITY) return;
+  function spawnRearTram(window, x) {
+    if (x === undefined || !window || state.distance < window.start || state.traffic.length >= TRAFFIC_CAPACITY) return;
     const profile = PROFILES.tram;
-    const boostSpeed = Math.min(speedLimit, state.cruiseSpeed + REAR_TRAM_PASS_TIME * acceleration) * RUNNER_BOOST;
-    const passEnd = state.distance + REAR_TRAM_PASS_TIME * boostSpeed;
-    if (passEnd > length - 35 || crossings.some(c =>
-      c.progress + REAR_TRAM_JUNCTION_BUFFER > state.distance && c.progress - REAR_TRAM_JUNCTION_BUFFER < passEnd)) return;
-    // Reserve enough road to finish the overtake even if the hero accelerates.
-    if (state.traffic.some(agent => !agent.cleared && !isCameo(agent.kind)
-      && agent.progress + trafficProfile(agent.kind).depth >= state.distance
-      && agent.progress - trafficProfile(agent.kind).depth <= passEnd + agent.speed * REAR_TRAM_PASS_TIME)) return;
-    const tracks = tramLanes.filter(x => lanes[safeLane] !== x
-      && !state.traffic.some(agent => !agent.cleared && agent.x === x
-        && agent.progress + trafficProfile(agent.kind).depth >= state.distance - REAR_TRAM_LEAD - profile.depth));
-    if (!tracks.length) return;
-    const x = tracks[choose(tracks.length)];
+    // Wait for the whole oncoming tram to pass. Keep the next few seconds of
+    // road clear and leave the center lane available for the dodge.
+    if (state.traffic.some(agent => !agent.cleared && !isCameo(agent.kind) && (
+      (agent.kind === 'tram' && agent.progress + profile.depth >= state.distance) ||
+      (agent.lane === state.lane && agent.progress + trafficProfile(agent.kind).depth >= state.distance - REAR_TRAM_LEAD - profile.depth) ||
+      (agent.progress + trafficProfile(agent.kind).depth >= state.distance
+        && agent.progress - trafficProfile(agent.kind).depth <= window.end + agent.speed * REAR_TRAM_PASS_TIME)
+    ))) return;
     const agent = {
-      id: nextId++, lane: lanes.indexOf(x), safeLane, kind: 'tram', color: 'tram', rear: true,
+      id: nextId++, lane: state.lane, safeLane: startLane, kind: 'tram', color: 'tram', rear: true,
       progress: state.distance - REAR_TRAM_LEAD, speed: -state.speed - REAR_TRAM_CLOSING_SPEED,
       x, z: REAR_TRAM_LEAD, size: profile.size, hitHeight: profile.hitHeight,
       alive: true, hit: false, passed: false, spawnTime: state.elapsed,
@@ -477,10 +499,12 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
         const target = lanes[state.lane], change = target - state.x;
         state.x += Math.sign(change) * Math.min(Math.abs(change), 13 * step);
         const cameoWindow = reserveCameoWindow();
-        spawnRearTram();
+        const track = rearTramEligible < Infinity ? rearTramTrack() : undefined;
+        const rearWindow = rearTramWindow(track);
+        spawnRearTram(rearWindow, track);
         if (!cameoWindow && state.elapsed >= nextSpawn && state.distance < length - 65) {
           const rear = state.traffic.find(agent => agent.rear && !agent.passed);
-          const spawned = row(rear);
+          const spawned = row(rear, rear ? null : rearWindow);
           const minimumSpacing = busy ? (crossings.length ? 1 : 1.48) : 0;
           nextSpawn = state.elapsed + (spawned ? Math.max(minimumSpacing, encounters.delay(state.distance)) : .15);
         }
@@ -525,7 +549,11 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
           const oldTrafficX = traffic.x ?? lanes[traffic.lane];
           if (traffic.crossing) traffic.x += traffic.vx * step;
           else {
-            if (traffic.rear) traffic.speed = -(state.distance - oldDistance) / step - REAR_TRAM_CLOSING_SPEED;
+            if (traffic.rear) {
+              const passing = (state.elapsed - traffic.spawnTime - REAR_TRAM_APPROACH_TIME) / REAR_TRAM_ACCEL_TIME;
+              const closing = REAR_TRAM_CLOSING_SPEED + (REAR_TRAM_PASS_SPEED - REAR_TRAM_CLOSING_SPEED) * Math.max(0, Math.min(1, passing));
+              traffic.speed = -(state.distance - oldDistance) / step - closing;
+            }
             traffic.progress -= traffic.speed * step;
             traffic.x = lanes[traffic.lane];
           }
