@@ -5,7 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#173d35" />
     <title>Leaderboard — Piss Deal</title>
-    <link rel="stylesheet" href="./src/ui/style.css" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <script type="module" crossorigin src="./assets/leaderboard-C9xwvI8K.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/style-DZCGbvwX.js">
+    <link rel="modulepreload" crossorigin href="./assets/leaderboard-C-b473wF.js">
+    <link rel="stylesheet" crossorigin href="./assets/style-BJgpFzOp.css">
   </head>
   <body class="scores-page">
     <main class="card scores-card">
@@ -17,11 +21,5 @@
       </section>
       <a class="leaderboard-link" href="./">Back to game</a>
     </main>
-    <script type="module">
-      import { createLeaderboardView } from './src/ui/leaderboard.js';
-
-      const view = createLeaderboardView(document.querySelector('#leaderboard-list'), document.querySelector('#leaderboard-status'));
-      view.refresh();
-    </script>
   </body>
 </html>

@@ -6,25 +6,27 @@
     <meta name="theme-color" content="#12151f" />
     <title>Piss Deal</title>
     <meta name="description" content="Bad Bad Boy needs you. Find Joulupukki’s 6 sleigh parts." />
-    <link rel="canonical" href="https://bekharsky.github.io/piss-deal/" />
+    <link rel="canonical" href="https://piss-deal.online/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Piss Deal" />
     <meta property="og:title" content="Piss Deal — Bad Bad Boy in Helsinki" />
     <meta property="og:description" content="Bad Bad Boy needs you. Find Joulupukki’s 6 sleigh parts." />
-    <meta property="og:url" content="https://bekharsky.github.io/piss-deal/" />
-    <meta property="og:image" content="https://bekharsky.github.io/piss-deal/share-card.png?v=10" />
+    <meta property="og:url" content="https://piss-deal.online/" />
+    <meta property="og:image" content="https://piss-deal.online/share-card.png?v=10" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Piss Deal — Bad Bad Boy in Helsinki" />
     <meta name="twitter:description" content="Bad Bad Boy needs you. Find Joulupukki’s 6 sleigh parts." />
-    <meta name="twitter:image" content="https://bekharsky.github.io/piss-deal/share-card.png?v=10" />
-    <link rel="stylesheet" href="./src/ui/style.css" />
+    <meta name="twitter:image" content="https://piss-deal.online/share-card.png?v=10" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <!-- Cloudflare Web Analytics -->
     <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "48491b7e51fb426c8073f7b32b32b500"}'></script>
     <!-- End Cloudflare Web Analytics -->
-    <script type="module" src="./src/bootstrap.js"></script>
+    <script type="module" crossorigin src="./assets/game-BDm4Kmbn.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/style-DZCGbvwX.js">
+    <link rel="stylesheet" crossorigin href="./assets/style-BJgpFzOp.css">
   </head>
   <body>
     <main class="game-shell">
@@ -55,18 +57,27 @@
         </header>
       </template>
 
+      <svg id="spray-reticle" class="spray-reticle" viewBox="0 0 36 36" aria-hidden="true" focusable="false" hidden>
+        <circle class="reticle-track" cx="18" cy="18" r="13"/>
+        <circle id="reticle-charge" cx="18" cy="18" r="13" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 18 18)"/>
+        <path class="reticle-cross" d="M18 12v12m-6-6h12"/>
+      </svg>
       <header class="hud">
         <div id="sleigh-progress" class="sleigh-hud" role="progressbar" aria-label="Joulupukki’s sleigh parts" aria-valuemin="0">
           <svg viewBox="0 0 92 92" aria-hidden="true" focusable="false">
-            <defs>
-              <path id="sleigh-silhouette" d="M28 43h30c3 0 6-3 6-5 0-1-1-2-2-2l-1 2-3-1c0-3 2-5 5-5 3 0 5 3 5 6 0 6-5 10-10 10H25v-4h3v-4c-4-2-6-6-6-11v-6h5c1 5 4 8 10 8h12c7 0 10-5 11-8h6l-4 13c-1 3-5 5-9 5v2h-5v-2H33v2z" />
-              <clipPath id="sleigh-fill-window"><rect id="sleigh-fill" x="21" y="21" width="0" height="29" /></clipPath>
-            </defs>
-            <g id="sleigh-segments"></g>
-            <g transform="translate(0 10)">
-              <use href="#sleigh-silhouette" class="sleigh-silhouette" />
-              <use href="#sleigh-silhouette" class="sleigh-filled" clip-path="url(#sleigh-fill-window)" />
+            <circle class="radar-face" cx="46" cy="46" r="44" />
+            <circle class="radar-grid" cx="46" cy="46" r="32" />
+            <path class="radar-grid" d="M46 6v80M6 46h80" />
+            <path id="radar-sector" class="radar-sector" d="M46 46 17.7 17.7a40 40 0 0 1 56.6 0Z" hidden />
+            <g class="radar-scan">
+              <path d="M46 46 27 11a40 40 0 0 1 19-5Z" />
+              <path d="M46 46V6" />
             </g>
+            <circle class="radar-hub" cx="46" cy="46" r="21" />
+            <g id="sleigh-segments"></g>
+            <svg class="radar-sleigh" x="25" y="31" width="42" height="30" viewBox="22 11 57 34">
+              <use href="#holiday-sleigh" width="96" height="49" />
+            </svg>
           </svg>
         </div>
         <button id="pause-game" class="icon-button pause-button" type="button" aria-label="Pause" aria-haspopup="dialog" aria-controls="pause-dialog">
@@ -111,13 +122,6 @@
         <button id="skip-intro" class="intro-skip" type="button">SKIP INTRO</button>
       </section>
 
-      <section id="mission-screen" class="overlay" aria-labelledby="mission-title" hidden>
-        <div class="card mission-card holiday-card">
-          <h2 id="mission-title">Find all 6 parts of Joulupukki’s sleigh.</h2>
-          <button id="begin-search" class="primary-button" type="button">START SEARCH</button>
-        </div>
-      </section>
-
       <section id="sleigh-assembly" class="sleigh-assembly" aria-label="Sleigh assembly" hidden>
         <div class="assembly-heading" aria-live="polite">
           <h2 id="assembly-part"></h2>
@@ -133,11 +137,7 @@
 
       <section id="start-screen" class="overlay">
         <div class="card holiday-card">
-          <button id="toggle-sound" class="icon-button" data-header-action data-toggle-sound type="button" aria-label="Sound" aria-pressed="false" title="Enable sound">
-            <svg aria-hidden="true" focusable="false"><use href="#speaker-off" /></svg>
-          </button>
           <h1 aria-label="Piss Deal">PISS <span class="title-accent">DEAL</span></h1>
-          <p class="campaign-brief">Bad Bad Boy needs you. Find Joulupukki’s 6 sleigh parts.</p>
           <div class="profile-row">
             <label class="player-profile" for="player-name">
               <span>PLAYER NAME</span>
@@ -153,15 +153,6 @@
           <div id="share-game-status" class="share-status" role="status" aria-live="polite"></div>
           <button id="retry-load" class="primary-button" type="button" hidden>RETRY LOADING</button>
           <section class="debug-maps" data-debug-maps aria-label="Debug Maps" hidden></section>
-          <div class="start-controls" role="group" aria-label="Quick controls">
-            <div class="start-control">
-              <kbd aria-label="WASD to move up, left, down and right">WASD</kbd>
-              <span class="start-control-label">MOVE</span>
-            </div>
-            <div class="start-control">
-              <span class="start-control-label">MOVE MOUSE TO AIM · CLICK TO FIRE</span>
-            </div>
-          </div>
           <div class="runner-start-hint" role="group" aria-label="Runner controls">
             <div class="runner-control"><kbd aria-label="Left and right to dodge, up and down for speed">←→↑↓</kbd><span>DODGE / SPEED</span></div>
           </div>
@@ -199,9 +190,6 @@
 
       <dialog id="pause-dialog" class="pause-dialog" aria-labelledby="pause-title">
         <div class="card holiday-card pause-card">
-          <button class="icon-button" data-header-action data-toggle-sound type="button" aria-label="Sound" aria-pressed="false" title="Enable sound">
-            <svg aria-hidden="true" focusable="false"><use href="#speaker-off" /></svg>
-          </button>
           <h2 id="pause-title">PAUSED</h2>
           <form method="dialog" class="pause-actions">
             <button id="resume-game" class="primary-button" type="submit" autofocus>RESUME</button>
@@ -210,14 +198,21 @@
           <section class="debug-maps" data-debug-maps aria-label="Debug Maps" hidden></section>
           <a class="credits-link" href="./credits.html" target="_blank" rel="noopener">Models &amp; credits ↗</a>
         </div>
+        <button class="icon-button corner-sound" data-toggle-sound type="button" aria-label="Sound" aria-pressed="true" title="Mute sound">
+          <svg aria-hidden="true" focusable="false"><use href="#speaker-on" /></svg>
+        </button>
       </dialog>
+
+      <button id="toggle-sound" class="icon-button corner-sound" data-toggle-sound type="button" aria-label="Sound" aria-pressed="true" title="Mute sound">
+        <svg aria-hidden="true" focusable="false"><use href="#speaker-on" /></svg>
+      </button>
 
       <div class="mobile-controls" aria-label="Touch controls">
         <div id="joystick-zone" class="joystick-zone" aria-label="Drag to move">
           <div class="joystick-hint" aria-hidden="true"><span class="joystick-idle-thumb"></span></div>
           <div id="joystick" class="joystick" aria-hidden="true" hidden><div id="joystick-thumb" class="joystick-thumb"></div></div>
         </div>
-        <div id="spray-zone" class="spray-zone" role="group" aria-label="Tap to spray or hold for more range"></div>
+        <div id="spray-zone" class="spray-zone" role="group" aria-label="Touch to spray and drag to aim"></div>
         <div id="spray-home" class="spray-home" aria-hidden="true"></div>
         <div id="mobile-fire" class="fire-button touch-control" aria-hidden="true">
           <svg class="spray-icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true" focusable="false">
