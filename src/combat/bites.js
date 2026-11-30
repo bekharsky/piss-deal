@@ -57,8 +57,7 @@ export function createBiteEffects(scene) {
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
 
-  function burst(origin, outward, scale) {
-    const count = 30;
+  function burst(origin, outward, scale, count = 30) {
     // A fixed pool also bounds the effect if attack rates change later.
     particles.splice(0, Math.max(0, particles.length + count - capacity));
     for (let i = 0; i < count; i++) {

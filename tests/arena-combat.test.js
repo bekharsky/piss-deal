@@ -1,14 +1,26 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createArenaCombat } from '../src/arena/arena-combat.js';
+import { sendRouteInterceptors } from '../src/arena/arena-layout.js';
+
+test('nearby patrols cross the route ahead while guards and distant geese hold their posts', () => {
+  const bird = (x, z) => ({ x, z, home: { x, z }, size: .5, interest: 0, alive: true });
+  const patrol = bird(15, 4), guard = { ...bird(15, 3), guardPost: true }, far = bird(18, -16);
+  const hero = { x: 0, z: 0 };
+  const route = Array.from({ length: 28 }, (_, x) => ({ x, z: 0 }));
+  sendRouteInterceptors({ pickupPoint: point => point, lineClear: () => true }, hero, [patrol, guard, far], route, 5, 2);
+  assert.deepEqual(patrol.intercept, { x: 15, z: 0, until: 10.5 });
+  assert.equal(guard.intercept, undefined);
+  assert.equal(far.intercept, undefined);
+});
 
 const enemy = (x = 0) => ({ x, z: 0, alive: true, size: .5, speed: 1, attack: 0, hit: 0, root: { rotation: {}, position: { set() {} } } });
-function fixture(enemies, hp = 5, getSprayRange, onAttack, onChase) {
+function fixture(enemies, hp = 5, getSprayRange, onAttack, onChase, getGuardLimit) {
   const player = { x: 0, z: 0, radius: .7, hp, invulnerable: 0 };
   const animated = [], bites = [], moves = [];
   const world = { routeTo() {}, lineClear: () => true, chase: () => ({ x: -1, z: 0 }),
     move(actor, x, z) { moves.push(actor); actor.x += x; actor.z += z; } };
-  const combat = createArenaCombat({ world, player, enemies, getSprayRange, onAttack, onChase,
+  const combat = createArenaCombat({ world, player, enemies, getSprayRange, getGuardLimit, onAttack, onChase,
     animateEnemy: actor => animated.push(actor),
     onBite: actor => { bites.push(actor); return player.hp > 0; } });
   return { combat, player, world, animated, bites, moves };
@@ -79,6 +91,31 @@ test('one guard spotting the hero alerts the other guards in the same step', () 
   world.lineClear = () => false;
   combat.update(.1, 1.1);
   assert.equal(partner.interest, 8.9, 'The shared alert expires without fresh sightings');
+});
+
+test('only two Harbor guards pursue at once and a reserve can replace a defeated guard', () => {
+  const guards = [3, 4, 5, 6].map(x => ({
+    ...enemy(x), home: { x, z: 0 }, guardPost: true, leash: 20, interest: 0, interestGrace: 6.5,
+  }));
+  const { combat } = fixture(guards, 5, () => 8, undefined, undefined, () => 2);
+  combat.update(.1, 1);
+  assert.deepEqual(guards.map(guard => guard.interest), [6.5, 6.5, 0, 0]);
+  guards[0].alive = false;
+  combat.update(.1, 1.1);
+  assert.deepEqual(guards.slice(1).map(guard => guard.interest), [6.5, 6.5, 0]);
+});
+
+test('a goose breaks off after a bite and returns toward its post before it can notice the hero again', () => {
+  const bird = { ...enemy(1), home: { x: 7, z: 0 }, leash: 20, interest: 4, interestGrace: 4, recoveryAfterBite: 2.2 };
+  const { combat, player, world, bites } = fixture([bird], 5, () => 8);
+  world.chase = (x, z, tx, tz) => ({ x: tx - x, z: tz - z });
+  combat.update(.1, 1);
+  assert.equal(player.hp, 4);
+  assert.equal(bird.interest, 0);
+  player.invulnerable = 0;
+  combat.update(.1, 2);
+  assert.ok(bird.x > 1);
+  assert.equal(bites.length, 1);
 });
 
 test('pursuit obeys navigation and a wall prevents a bite even at close range', () => {

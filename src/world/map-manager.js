@@ -58,7 +58,7 @@ export function createMapManager(scene, definitions, playerRadius = .4) {
       scene.background = defaultBackground; scene.fog = defaultFog;
     },
   };
-  for (const method of ['move', 'routeTo', 'chase', 'flee', 'spawnPoint', 'pickupPoint', 'pickupPoints', 'lineClear', 'lineClear3D', 'canStandAt', 'update', 'updateRunner', 'updateVisibility', 'refresh', 'reset']) {
+  for (const method of ['move', 'routeTo', 'pathFrom', 'chase', 'flee', 'spawnPoint', 'pickupPoint', 'pickupPoints', 'lineClear', 'lineClear3D', 'canStandAt', 'update', 'updateRunner', 'updateVisibility', 'refresh', 'reset']) {
     manager[method] = (...args) => active[method](...args);
   }
   return manager;

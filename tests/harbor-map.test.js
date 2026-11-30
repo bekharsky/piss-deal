@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
+import { damagePlayerByTram } from '../src/arena/arena-combat.js';
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -64,7 +65,10 @@ test('the plaza market is playable scenery and the intro can omit it', () => {
 test('tram pushes actors clear, blocks ground spray, and restores the crossing after passing', () => {
   const { scene, city } = setup();
   const tram = scene.getObjectByName('Helsinki tram');
-  const player = { x: 0, z: -5, radius: .6, root: new THREE.Group() };
+  const player = {
+    x: 0, z: -5, radius: .6, root: new THREE.Group(), hp: 5, maxHp: 5, invulnerable: 0,
+    onTramImpact() { damagePlayerByTram(this); },
+  };
   const enemy = { x: -.1, z: -5, size: .52, alive: true, root: new THREE.Group() };
   const across = () => city.lineClear3D(new THREE.Vector3(0, 1, -8), new THREE.Vector3(0, 1, -2), .05);
   assert.equal(tram.visible, false);
@@ -82,6 +86,11 @@ test('tram pushes actors clear, blocks ground spray, and restores the crossing a
     assert.ok(Math.abs(actor.z + 5) > 1.4);
     assert.equal(city.canStandAt(actor.x, actor.z, actor.radius ?? actor.size), true);
   }
+  assert.equal(player.hp, 3.75);
+  assert.ok(player.invulnerable > 0);
+  player.z = -5;
+  city.update(1 / 60, [player]);
+  assert.equal(player.hp, 3.75, 'The same pass cannot immediately damage the hero again');
   for (let i = 0; i < 10 * 60; i++) city.update(1 / 60, []);
   assert.equal(tram.visible, false);
   assert.equal(across(), true);
@@ -139,40 +148,29 @@ test('disposing Harbor keeps the shared Duster geometry and textures for the nex
   assert.equal(car.modelRoot, null);
 });
 
-test('Duster paint blinks faster near the explosion and clears the warning on restart', () => {
+test('Duster paint grows steadily yellower with damage and resets on restart', () => {
   const { city } = setup();
   const body = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
   body.material.name = 'Material#4';
   const car = city.targets.find(target => target.kind === 'dacia-duster');
   car.attachModel(new THREE.Group().add(body));
   const paint = car.paintMaterials[0].material;
-  const lit = () => paint.emissiveIntensity > 0 && paint.emissive.getHexString() === 'f5d48c';
+  const pristine = paint.color.clone();
+  const yellow = new THREE.Color('#ffd34e');
+  assert.equal(pristine.getHexString(), '153b68');
+  assert.ok(car.maxHp < 28);
 
-  car.hit = .18;
-  car.update(0);
-  assert.equal(lit(), true);
-  car.update(.2);
-  assert.equal(lit(), false);
-
-  function countFlashes(hp) {
-    car.reset();
+  for (const hp of [car.maxHp - 1, 6, 1]) {
     car.hp = hp;
-    let flashes = 0, wasLit = false;
-    for (let frame = 0; frame < 180; frame++) {
-      car.hit = .18;
-      car.update(1 / 60);
-      if (lit() && !wasLit) flashes++;
-      wasLit = lit();
-    }
-    return flashes;
+    car.update();
+    assert.ok(paint.color.equals(pristine.clone().lerp(yellow, 1 - hp / car.maxHp)));
+    car.update(3);
+    assert.ok(paint.color.equals(pristine.clone().lerp(yellow, 1 - hp / car.maxHp)));
   }
-  const warningFlashes = countFlashes(14);
-  const criticalFlashes = countFlashes(1);
-  assert.ok(warningFlashes >= 3);
-  assert.ok(criticalFlashes >= warningFlashes * 2);
+  assert.equal(paint.emissive.getHexString(), '000000');
   car.reset();
-  assert.equal(lit(), false);
   assert.equal(car.hp, car.maxHp);
+  assert.ok(paint.color.equals(pristine));
   city.dispose();
 });
 

@@ -68,7 +68,9 @@ test('each arena fills separate guard posts and distributes patrols away from th
     try {
       const player = world.spawn;
       const strength = index + 1;
-      const balance = arenaBalance(district, strength);
+      const balance = arenaBalance(strength);
+      assert.equal(balance.patrols, [12, 15, 18, 21][index]);
+      assert.equal(balance.guardPursuers, [2, 3, 4, 4][index]);
       for (const [width, height] of [[1440, 750], [674, 775], [390, 840], [844, 390]]) {
         const view = createGameCamera();
         view.resize(width, height, width < height);
@@ -77,11 +79,11 @@ test('each arena fills separate guard posts and distributes patrols away from th
           world.reset();
           const fromSpawn = point => Math.hypot(point.x - player.x, point.z - player.z);
           const guardFits = point => fromSpawn(point) > OPENING_GOOSE_RADIUS + 1;
-          const cache = randomSleighCachePoint(world, player, .85, view.camera, balance.guards, guardFits);
+          const cache = randomSleighCachePoint(world, player, 1.15, view.camera, balance.guards, guardFits);
           assert.ok(cache, district.id);
           const posts = spacedGuardPosts(world, cache, balance.guards, guardFits);
           const opening = placeOpeningGeese(world, player, view.camera, balance.openingGeese);
-          assert.equal(opening.length, [2, 3, 4, 5][index], district.id);
+          assert.equal(opening.length, [2, 3, 3, 4][index], district.id);
           for (const point of opening) {
             assert.ok(fromSpawn(point) < OPENING_GOOSE_RADIUS);
             assert.ok(world.pickupPoint(point, .75));

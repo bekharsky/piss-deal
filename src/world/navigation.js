@@ -134,6 +134,24 @@ export function createNavigation({ bounds, colliders = [], dynamicColliders = ()
     lastCell = target;
     flood(target, distances);
   }
+  // Read a path back to the current route origin without rebuilding the field.
+  function pathFrom(x, z) {
+    let current = cell(x, z);
+    if (distances[current] < 0) return [];
+    const path = [{ x, z }];
+    while (distances[current] > 0) {
+      const point = path[path.length - 1];
+      const next = neighbours(current).find(index => {
+        if (distances[index] !== distances[current] - 1) return false;
+        const to = coords(index);
+        return lineClear(point.x, point.z, to.x, to.z, routeRadius);
+      });
+      if (next === undefined) return [];
+      current = next;
+      path.push(coords(current));
+    }
+    return path.reverse();
+  }
   function nearestOpenCell(x, z) {
     let target = cell(x, z);
     if (!open[target]) {
@@ -231,5 +249,5 @@ export function createNavigation({ bounds, colliders = [], dynamicColliders = ()
     return !blocked(x, z, radius) && distances[cell(x, z)] >= 0 ? { x, z } : null;
   }
   refresh();
-  return { move, lineClear, lineClear3D, routeTo, chase, flee, spawnPoint, pickupPoint, refresh, canStandAt: (x, z, radius) => !blocked(x, z, radius) };
+  return { move, lineClear, lineClear3D, routeTo, pathFrom, chase, flee, spawnPoint, pickupPoint, refresh, canStandAt: (x, z, radius) => !blocked(x, z, radius) };
 }

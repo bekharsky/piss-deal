@@ -13,7 +13,7 @@ export function calculateDistrictScore({ paceSeconds, seconds, defeated, healthL
   // A few fights can pay for a detour. Clearing the entire district has diminishing returns.
   const combat = Math.min(600, Math.min(6, defeated) * 70 + Math.max(0, defeated - 6) * 25);
   const dodges = Math.min(100, trafficPassed * 5);
-  const damage = healthLost * 105;
+  const damage = Math.round(healthLost * 105);
   const total = Math.max(0, part + distance + speed + combat + dodges - damage);
   return { part, distance, speed, combat, dodges, damage, total };
 }

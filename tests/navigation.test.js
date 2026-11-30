@@ -6,6 +6,16 @@ const bounds = { minX: -10, maxX: 10, minZ: -10, maxZ: 10 };
 const wall = { minX: .12, maxX: .13, minZ: -2, maxZ: 2, height: 1 };
 const point = (x, y = .5, z = 0) => ({ x, y, z });
 
+test('a route from the hero traces clear steps around a wall to the cache', () => {
+  const nav = createNavigation({ bounds, colliders: [{ minX: -.5, maxX: .5, minZ: -3, maxZ: 3, height: 2 }] });
+  nav.routeTo(-4.5, .5);
+  const route = nav.pathFrom(4.5, .5);
+  assert.deepEqual(route[0], { x: -4.5, z: .5 });
+  assert.deepEqual(route.at(-1), { x: 4.5, z: .5 });
+  assert.ok(route.some(step => Math.abs(step.z) > 3));
+  assert.ok(route.slice(1).every(({ x, z }, i) => nav.lineClear(route[i].x, route[i].z, x, z, .56)));
+});
+
 test('segments cannot skip thin obstacles in either direction or at zero length', () => {
   const nav = createNavigation({ bounds, colliders: [wall] });
   for (const [a, b] of [[0, 1], [1, 0], [.125, .125], [.125, 1], [0, .125]]) {

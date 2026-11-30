@@ -115,18 +115,35 @@ export function createSleighCache(scene, world, parts) {
   scene.add(root);
   const models = parts.map(part => createSleighPartDisplay(part, 1.8));
   root.add(...models);
+  const size = 48;
+  const alpha = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const radius = Math.hypot((2 * x + 1) / size - 1, (2 * y + 1) / size - 1);
+    const value = 255 * Math.max(0, 1 - radius * radius) ** 2.5;
+    alpha.set([value, value, value, 255], (y * size + x) * 4);
+  }
+  const alphaMap = new THREE.DataTexture(alpha, size, size);
+  alphaMap.minFilter = alphaMap.magFilter = THREE.LinearFilter;
+  alphaMap.needsUpdate = true;
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 4.5), new THREE.MeshBasicMaterial({
+    color: '#ffc65e', alphaMap, transparent: true, opacity: .7, depthWrite: false,
+    blending: THREE.AdditiveBlending, toneMapped: false,
+  }));
+  glow.rotation.x = -Math.PI / 2;
+  glow.position.y = .045;
+  root.add(glow);
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(.77, .82, 48),
+    new THREE.RingGeometry(1.09, 1.15, 48),
     new THREE.MeshBasicMaterial({ color: '#ffe8a6', transparent: true, opacity: .8, depthWrite: false }),
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = .055;
   root.add(ring);
   const base = new THREE.Mesh(
-    new THREE.CylinderGeometry(.66, .72, .18, 8),
+    new THREE.CylinderGeometry(.94, 1.03, .31, 8),
     new THREE.MeshStandardMaterial({ color: '#50332c', roughness: .85 }),
   );
-  base.position.y = .095;
+  base.position.y = .16;
   root.add(base);
   let model = null;
 
@@ -138,9 +155,7 @@ export function createSleighCache(scene, world, parts) {
 
   return {
     clear,
-    distanceTo({ x, z }) {
-      return model ? Math.hypot(root.position.x - x, root.position.z - z) : Infinity;
-    },
+    get point() { return model ? root.position : null; },
     place(point, index) {
       models.forEach((piece, position) => { piece.visible = position === index; });
       model = models[index];
@@ -152,6 +167,7 @@ export function createSleighCache(scene, world, parts) {
       model.position.y = reducedMotion ? 1.12 : 1.12 + Math.sin(time * 2.4) * .14;
       model.rotation.y = reducedMotion ? .55 : time * .9;
       ring.material.opacity = reducedMotion ? .8 : .7 + Math.sin(time * 3) * .23;
+      glow.material.opacity = reducedMotion ? .7 : .68 + Math.sin(time * 2.2) * .12;
       const { x, z } = root.position;
       if (Math.hypot(player.x - x, player.z - z) > CACHE_RADIUS || !world.lineClear(player.x, player.z, x, z, .12)) return false;
       clear();

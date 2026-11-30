@@ -55,17 +55,17 @@ test('changing WASD direction rounds the corner without moving the aim', () => {
   assert.equal(player.heading, .4);
 });
 
-test('the left stick turns the hero toward movement while firing and retains that facing on release', () => {
+test('the left stick moves independently while the right stick turns during a shot', () => {
   const { player, input, step } = setup({ touch: { x: 0, z: -1 }, firing: true });
   step(45);
   assert.ok(player.z < -.7 && player.x === 0);
-  assert.ok(player.dz < -.999);
-  input.touch = { x: 1, z: 0 };
-  step(40);
-  assert.ok(player.x > .7 && player.dx > .999);
+  assert.equal(player.heading, 0);
+  input.touch = { x: 1, z: 0, aimHeading: -Math.PI / 2 };
+  step(65);
+  assert.ok(player.x > .7 && player.dx < -.999);
   input.touch = { x: 0, z: 0 };
   step(20);
-  assert.equal(player.heading, Math.PI / 2);
+  assert.ok(Math.abs(player.heading + Math.PI / 2) < .001);
 });
 
 test('direct facing takes the short path across the angle boundary', () => {
@@ -93,11 +93,11 @@ test('keyboard turn acceleration is frame-rate independent and stops when releas
   assert.ok(Math.max(...headings) - Math.min(...headings) < 1e-10);
 });
 
-test('the left stick eases into small corrections at the same rate while firing at any FPS', () => {
+test('the right stick eases into small corrections at the same rate while firing at any FPS', () => {
   for (const fps of [30, 60, 120]) {
     const angle = .05;
     const { player, input, step } = setup({
-      touch: { x: Math.sin(angle) * .25, z: Math.cos(angle) * .25 }, firing: true,
+      touch: { x: 0, z: 0, aimHeading: angle }, firing: true,
     });
     input.dt = 1 / fps;
     step();
@@ -109,10 +109,10 @@ test('the left stick eases into small corrections at the same rate while firing 
   }
 });
 
-test('a sudden half turn from the left stick stays smooth and takes the short path across the angle boundary', () => {
+test('a sudden half turn from the right stick stays smooth and takes the short path across the angle boundary', () => {
   for (const fps of [30, 60, 120]) {
     const heading = 2.8, target = -.35;
-    const { player, input, step } = setup({ heading, touch: { x: Math.sin(target), z: Math.cos(target) }, firing: true });
+    const { player, input, step } = setup({ heading, touch: { x: 0, z: 0, aimHeading: target }, firing: true });
     input.dt = 1 / fps;
     for (let frame = 0; frame < fps / 2; frame++) {
       const before = player.heading;
@@ -214,7 +214,7 @@ test('tank controls turn in place and back up without changing the facing direct
 test('the virtual joystick stays directional while the arrows are held', () => {
   const { player, step } = setup({ codes: ['ArrowLeft', 'ArrowDown'], touch: { x: .5, z: -.5 } });
   step(30);
-  assert.ok(Math.abs(player.heading - 3 * Math.PI / 4) < .005);
+  assert.equal(player.heading, 0);
   assert.ok(player.moveSpeed > 0);
   assert.ok(player.x > 0 && player.z < 0);
 });
@@ -343,8 +343,8 @@ test('S always moves down-screen while the crosshair and shot direction change',
   }
 });
 
-test('the movement stick controls facing after switching away from mouse aim', () => {
-  const { player, input, step } = setup({ touch: { x: 0, z: -1 } });
+test('the right stick controls facing after switching away from mouse aim', () => {
+  const { player, input, step } = setup({ touch: { x: 0, z: -1, aimHeading: Math.PI } });
   input.cursorHeading = input.shotHeading = .37;
   input.steerWithMouse = true;
   step(45);

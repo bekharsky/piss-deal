@@ -2,16 +2,15 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const MODEL_URL = new URL('../../assets/renault-duster.glb', import.meta.url);
-const PAINT_COLOR = '#153b68';
-const PAINT_MATERIALS = new Set(['Material#4', 'PaletteMaterial005']);
+const PAINT_COLOR = new THREE.Color('#153b68');
+const DAMAGED_PAINT = new THREE.Color('#ffd34e');
+const PAINT_MATERIAL = 'Material#4';
 const MODEL_SCALE = new THREE.Vector3(.75, .9, .81);
 const MODEL_YAW = Math.PI; // The source model points down -Z; the map model points +Z.
 const MODEL_HALF_LENGTH = 5.325 * MODEL_SCALE.z / 2;
 const MODEL_HALF_WIDTH = 2.48 * MODEL_SCALE.x / 2;
 const MODEL_HEIGHT = 1.91 * MODEL_SCALE.y;
-const WARNING_HEALTH = .5;
-const SLOW_FLASH_HZ = 1;
-const FAST_FLASH_HZ = 2.8;
+const DUSTER_HEALTH = 13;
 
 let modelPromise;
 
@@ -35,16 +34,14 @@ function cloneModel(source) {
 
   function copyMaterial(material) {
     if (!material) return material;
-    if (!PAINT_MATERIALS.has(material.name)) return material;
+    if (material.name !== PAINT_MATERIAL) return material;
     if (materialCopies.has(material)) return materialCopies.get(material);
     const copy = material.clone();
     materialCopies.set(material, copy);
-    if (copy.name === 'Material#4') {
-      copy.color.set(PAINT_COLOR);
-      copy.roughness = .58;
-      copy.metalness = .08;
-    }
-    paintMaterials.push({ material: copy, emissive: copy.emissive.clone(), intensity: copy.emissiveIntensity });
+    copy.color.copy(PAINT_COLOR);
+    copy.roughness = .58;
+    copy.metalness = .08;
+    paintMaterials.push({ material: copy });
     return copy;
   }
 
@@ -78,11 +75,10 @@ export function createDaciaDuster(parent, { x = 7, z = -14.5, rotation = Math.PI
   const halfX = sideways ? MODEL_HALF_LENGTH : MODEL_HALF_WIDTH;
   const halfZ = sideways ? MODEL_HALF_WIDTH : MODEL_HALF_LENGTH;
   const collider = { height: MODEL_HEIGHT + .03 };
-  let flashing = false;
-  let warningPhase = 0;
+  let paintedDamage = -1;
   const target = {
     kind: 'dacia-duster', root, x, z, size: 2.1, hitHeight: MODEL_HEIGHT * .54,
-    hp: 28, maxHp: 28, nextJetHit: 0, age: 1, alive: true, airborne: false, hit: 0,
+    hp: DUSTER_HEALTH, maxHp: DUSTER_HEALTH, nextJetHit: 0, age: 1, alive: true, airborne: false,
     collider, paintMaterials: [], modelRoot: null,
     parkAt(x, z) {
       target.x = x; target.z = z;
@@ -95,31 +91,15 @@ export function createDaciaDuster(parent, { x = 7, z = -14.5, rotation = Math.PI
       target.modelRoot = instance.placement;
       target.paintMaterials = instance.paintMaterials;
       root.add(target.modelRoot);
-      flashing = false;
-      target.update(0);
+      paintedDamage = -1;
+      target.update();
     },
-    update(dt) {
-      target.hit = Math.max(0, target.hit - dt);
-      const health = target.hp / target.maxHp;
-      const warning = target.alive && health > 0 && health <= WARNING_HEALTH;
-      let nextFlash = target.alive && target.hit > 0;
-      if (warning) {
-        const rate = THREE.MathUtils.lerp(SLOW_FLASH_HZ, FAST_FLASH_HZ, 1 - health / WARNING_HEALTH);
-        warningPhase = (warningPhase + dt * rate) % 1;
-        nextFlash = warningPhase < .45;
-      } else {
-        warningPhase = 0;
-      }
-      if (nextFlash === flashing) return;
-      flashing = nextFlash;
-      for (const paint of target.paintMaterials) {
-        if (flashing) {
-          paint.material.emissive.set('#f5d48c');
-          paint.material.emissiveIntensity = .38;
-        } else {
-          paint.material.emissive.copy(paint.emissive);
-          paint.material.emissiveIntensity = paint.intensity;
-        }
+    update() {
+      const damage = THREE.MathUtils.clamp(1 - target.hp / target.maxHp, 0, 1);
+      if (damage === paintedDamage) return;
+      paintedDamage = damage;
+      for (const { material } of target.paintMaterials) {
+        material.color.lerpColors(PAINT_COLOR, DAMAGED_PAINT, damage);
       }
     },
     dispose() {
@@ -133,10 +113,9 @@ export function createDaciaDuster(parent, { x = 7, z = -14.5, rotation = Math.PI
     reset() {
       target.hp = target.maxHp;
       target.nextJetHit = 0;
-      target.hit = 0;
       target.alive = true;
       root.visible = true;
-      target.update(0);
+      target.update();
     },
   };
 

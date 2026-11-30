@@ -45,7 +45,7 @@ function setup() {
   return { controls, zone, stick, thumb, fireZone, fireButton, bursts: () => bursts, inputs: () => inputs };
 }
 
-const idle = { x: 0, z: 0, firing: false };
+const idle = { x: 0, z: 0, aimHeading: null, firing: false };
 
 function pressAim(button, id) {
   pointer(button, 'pointerdown', id, 330, 300);
@@ -195,7 +195,7 @@ test('vertical speed and diagonal lane input preserve independent spray and rele
   assert.equal(controls.input.z, -1);
 });
 
-test('the spray button follows its own finger and returns home without steering', () => {
+test('the spray button fires on touch, aims with its own drag and returns home on release', () => {
   const { controls, zone, fireZone, fireButton, bursts } = setup();
   pointer(zone, 'pointerdown');
   pointer(zone, 'pointermove', 1, 144, 200);
@@ -205,7 +205,7 @@ test('the spray button follows its own finger and returns home without steering'
   pointer(fireZone, 'pointermove', 2, 329, 120);
   assert.equal(fireButton.style['--fire-offset-x'], '29px');
   assert.equal(fireButton.style['--fire-offset-y'], '-180px');
-  assert.deepEqual(controls.input, { x: 1, z: 0, firing: true });
+  assert.deepEqual(controls.input, { ...idle, x: 1, aimHeading: Math.atan2(69, -60), firing: true });
   assert.equal(bursts(), 1, 'Dragging preserves the active shot');
   pointer(fireZone, 'pointerup', 2);
   assert.equal(fireButton.style['--fire-offset-x'], '0px');

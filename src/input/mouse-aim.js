@@ -5,6 +5,7 @@ export function createMouseAim({ canvas, onAim = () => {} }) {
   let enabled = false;
   let onCanvas = false;
   let following = true;
+  let overControl = false;
 
   function updatePosition(changed = false) {
     if (!pointer) return;
@@ -21,6 +22,7 @@ export function createMouseAim({ canvas, onAim = () => {} }) {
 
   function point(event) {
     if (event.pointerType !== 'mouse') return false;
+    overControl = Boolean(event.target?.closest?.('button, a, input, dialog'));
     const previous = pointer;
     const moved = previous?.x !== event.clientX || previous?.y !== event.clientY;
     pointer = { x: event.clientX, y: event.clientY };
@@ -51,6 +53,7 @@ export function createMouseAim({ canvas, onAim = () => {} }) {
     resetSteering() { following = true; },
     yieldToKeyboard() { following = false; },
     get enabled() { return enabled; },
+    get overPlayfield() { return onCanvas && !overControl; },
     get aiming() { return enabled && onCanvas; },
     get following() { return enabled && following; },
     setEnabled(value) {

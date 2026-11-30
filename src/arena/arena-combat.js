@@ -3,28 +3,39 @@
 const PACK_RADIUS = 9;
 const PACK_SLOTS = 4;
 
-function updateAwareness(world, player, enemies, dt, sprayRange) {
+export function damagePlayerByTram(player) {
+  if (player.invulnerable > 0 || player.hp <= 0) return 0;
+  const damage = Math.min(player.hp, player.maxHp / 4);
+  player.hp -= damage;
+  player.invulnerable = 1.15;
+  return damage;
+}
+
+function updateAwareness(world, player, enemies, dt, time, sprayRange, guardLimit) {
   const leaders = [];
+  const guards = [];
   let guardsAlerted = false;
   for (const enemy of enemies) {
-    if (!enemy.alive || enemy.arrival || !enemy.home) continue;
+    if (!enemy.alive || enemy.arrival || !enemy.home || enemy.noticeAfter > time) continue;
     const distance = Math.hypot(player.x - enemy.x, player.z - enemy.z);
     const fromHome = Math.hypot(player.x - enemy.home.x, player.z - enemy.home.z);
     const withinTerritory = fromHome <= enemy.leash;
     const visible = withinTerritory && distance <= (sprayRange == null ? enemy.noticeRange : sprayRange * (enemy.berserk ? 1.5 : 1))
       && world.lineClear(enemy.x, enemy.z, player.x, player.z, .15);
-    if (enemy.guardPost && visible) guardsAlerted = true;
-    enemy.interest = visible ? enemy.interestGrace
+    enemy.interest = visible && !enemy.guardPost ? enemy.interestGrace
       : withinTerritory ? Math.max(0, enemy.interest - dt) : 0;
+    if (enemy.guardPost && withinTerritory) {
+      guards.push({ enemy, distance });
+      guardsAlerted ||= visible;
+    }
     if (enemy.berserk && enemy.interest > 0) leaders.push(enemy);
     if (!withinTerritory) enemy.packLeader = null;
   }
   if (guardsAlerted) {
-    for (const guard of enemies) {
-      if (!guard.alive || !guard.guardPost || guard.arrival || !guard.home) continue;
-      if (Math.hypot(player.x - guard.home.x, player.z - guard.home.z) <= guard.leash) {
-        guard.interest = guard.interestGrace;
-      }
+    // Keep guards already in pursuit and send the closest reserves, up to the arena's limit.
+    guards.sort((a, b) => Number(b.enemy.interest > 0) - Number(a.enemy.interest > 0) || a.distance - b.distance);
+    for (const { enemy } of guards.slice(0, guardLimit)) {
+      enemy.interest = enemy.interestGrace;
     }
   }
   for (const enemy of enemies) {
@@ -33,7 +44,7 @@ function updateAwareness(world, player, enemies, dt, sprayRange) {
   for (const leader of leaders) {
     const taken = new Set(enemies.filter(enemy => enemy.alive && enemy.packLeader === leader).map(enemy => enemy.packSlot));
     const nearby = enemies.filter(enemy => enemy.alive && enemy.home && !enemy.berserk && !enemy.guardPost
-      && !enemy.arrival && !enemy.packLeader
+      && !enemy.arrival && !enemy.packLeader && !(enemy.noticeAfter > time)
       && Math.hypot(player.x - enemy.home.x, player.z - enemy.home.z) <= enemy.leash
       && Math.hypot(leader.x - enemy.x, leader.z - enemy.z) <= PACK_RADIUS
       && world.lineClear(enemy.x, enemy.z, leader.x, leader.z, .2));
@@ -79,13 +90,13 @@ function ease(value) {
   return t * t * (3 - 2 * t);
 }
 
-export function createArenaCombat({ world, player, enemies, animateEnemy, onBite, getSprayRange, onAttack, onChase }) {
+export function createArenaCombat({ world, player, enemies, animateEnemy, onBite, getSprayRange, getGuardLimit, onAttack, onChase }) {
   return {
     update(dt, time, playerDeltaX = 0, playerDeltaZ = 0) {
       const travel = Math.hypot(playerDeltaX, playerDeltaZ);
       const running = travel > 0 ? Math.min(1, Math.max(0, (travel / (dt * player.speed) - .68) / .24)) : 0;
       world.routeTo(player.x, player.z);
-      updateAwareness(world, player, enemies, dt, getSprayRange?.());
+      updateAwareness(world, player, enemies, dt, time, getSprayRange?.(), getGuardLimit?.() ?? Infinity);
       for (const enemy of enemies) {
         if (!enemy.alive) continue;
         if (enemy.arrival) {
@@ -125,6 +136,7 @@ export function createArenaCombat({ world, player, enemies, animateEnemy, onBite
         const leader = enemy.home ? enemy.packLeader : null;
         const packFollowing = !!leader;
         const activeBerserk = enemy.berserk && enemy.interest > 0;
+        if (enemy.intercept?.until <= time) enemy.intercept = null;
         const returning = enemy.home && !packFollowing && enemy.interest <= 0;
         let packTarget = null;
         if (leader) {
@@ -153,7 +165,7 @@ export function createArenaCombat({ world, player, enemies, animateEnemy, onBite
         let heading = Math.atan2(vx, vz);
         let speed = 0;
         if (!attacking) {
-          const destination = returning ? enemy.home : packTarget ?? player;
+          const destination = returning ? enemy.intercept ?? enemy.home : packTarget ?? player;
           const destinationGap = Math.hypot(destination.x - enemy.x, destination.z - enemy.z);
           const direction = (returning || packTarget) && destinationGap < .2
             ? { x: 0, z: 0 }
@@ -190,10 +202,16 @@ export function createArenaCombat({ world, player, enemies, animateEnemy, onBite
           }
           enemy.root.position.set(enemy.x, 0, enemy.z);
         } else if (landingBite) {
-          player.hp--;
+          const damage = Math.min(1, player.hp);
+          player.hp -= damage;
           player.invulnerable = 1.3;
           enemy.attack = 1.2 / aggression;
-          if (onBite(enemy) === false) return false;
+          if (enemy.recoveryAfterBite) {
+            enemy.noticeAfter = time + enemy.recoveryAfterBite;
+            enemy.interest = 0;
+            enemy.packLeader = enemy.intercept = null;
+          }
+          if (onBite(enemy, damage) === false) return false;
         }
         if (!returning && speed > .05) {
           enemy.chaseCallIn = (enemy.chaseCallIn ?? 0) - dt;

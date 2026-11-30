@@ -56,10 +56,12 @@ export function createTram(scene, { z: routeZ = 0, display: destinationText = '9
   root.rotation.y = Math.PI / 2;
   scene.add(root);
   let wait = initialWait, direction = 1;
+  let contacts = new WeakSet();
   const collider = { minX: 0, maxX: 0, minZ: routeZ - .94, maxZ: routeZ + .94, height: 2.8 };
 
   function reset() {
     wait = initialWait; direction = 1;
+    contacts = new WeakSet();
     root.position.set(initialX ?? -extent, 0, routeZ);
     root.visible = initialX !== undefined;
     collider.minX = root.position.x - 4.75;
@@ -86,18 +88,29 @@ export function createTram(scene, { z: routeZ = 0, display: destinationText = '9
         if (overlaps(swept, actor.x, actor.z, radius + .16)) actor.onTramHit(actor);
         continue;
       }
-      if (!overlaps(collider, actor.x, actor.z, radius)) continue;
+      if (!overlaps(actor.onTramImpact ? swept : collider, actor.x, actor.z, radius)) {
+        if (actor.onTramImpact) contacts.delete(actor);
+        continue;
+      }
+      const { x, z: impactZ } = actor;
       const side = actor.z >= routeZ ? 1 : -1;
+      let outward = side;
       for (const exit of [side, -side]) {
         const z = exit > 0 ? collider.maxZ + radius + .08 : collider.minZ - radius - .08;
         if (!navigation.canStandAt(actor.x, z, radius)) continue;
         actor.z = z;
+        outward = exit;
         actor.root.position.set(actor.x, 0, z);
         break;
+      }
+      if (actor.onTramImpact && !contacts.has(actor)) {
+        contacts.add(actor);
+        actor.onTramImpact(x, impactZ, outward);
       }
     }
     if (Math.abs(nextX) > extent) {
       root.visible = false;
+      contacts = new WeakSet();
       direction *= -1;
       wait = 8 + Math.random() * 4;
     }

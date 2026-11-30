@@ -33,6 +33,7 @@ export function smoothTouchHeading(heading, target, dt) {
 }
 
 export function movePlayer(player, city, { keys, touch, dt, firing, height, speedMultiplier = 1, cursorHeading = null, shotHeading = null, steerWithMouse = false }) {
+  const touchHeading = touch.aimHeading ?? null;
   const touchStrength = Math.hypot(touch.x, touch.z);
   const x = touchStrength ? touch.x : Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
   const z = touchStrength ? touch.z : Number(keys.has('KeyS')) - Number(keys.has('KeyW'));
@@ -45,8 +46,8 @@ export function movePlayer(player, city, { keys, touch, dt, firing, height, spee
   turnPlayer(player, turn * (firing ? 1.7 : 3.2), dt);
   if (!touchStrength && !turn && !throttle && directStrength && !mouseSteering) player.targetHeading = Math.atan2(x, z);
 
-  if (touchStrength) {
-    player.targetHeading = Math.atan2(x, z);
+  if (touchHeading !== null) {
+    player.targetHeading = touchHeading;
     player.heading = smoothTouchHeading(player.heading, player.targetHeading, dt);
   } else if (mouseHeading !== null) {
     player.heading = smoothAimHeading(player.heading, mouseHeading, dt, 20, 45, .025);

@@ -2,16 +2,20 @@ import { Vector3 } from 'three';
 
 const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-export function arenaBalance(district, strength) {
-  const area = (district.bounds.maxX - district.bounds.minX) * (district.bounds.maxZ - district.bounds.minZ);
-  const patrols = district.id === 'harbor' && strength === 1 ? 19
-    : Math.min(29, 18 + strength * 2 + Math.max(0, Math.round(area / 2500) - 3));
+export function arenaBalance(strength) {
+  const step = strength - 1;
   return {
     guards: Math.min(6, 3 + strength),
-    patrols,
-    openingGeese: Math.min(5, 1 + strength),
-    firstArrival: Math.max(29, 48 - (strength - 1) * 6),
-    arrivalInterval: Math.max(22, 35 - (strength - 1) * 4),
+    guardPursuers: Math.min(4, 1 + strength),
+    patrols: 12 + step * 3,
+    openingGeese: 2 + Math.floor(strength / 2),
+    openingGrace: strength === 1 ? 3 : 0,
+    biteGrace: 2.2 - step * .2,
+    firstArrival: 53 - step * 7,
+    arrivalInterval: 42 - step * 5,
+    arrivalSize: strength < 3 ? 1 : 2,
+    interceptInterval: 12 - step * 2,
+    interceptLimit: strength < 3 ? 1 : 2,
   };
 }
 
@@ -99,9 +103,12 @@ export function placeOpeningGeese(world, player, camera, count) {
 export function placeArenaPatrols(world, count, player, cache, posts, noticeRange) {
   const avoid = [player, cache, ...posts];
   const fits = point => gap(point, player) > Math.max(OPENING_GOOSE_RADIUS + 1, noticeRange + .9) && gap(point, cache) > 8;
-  const groupSizes = count >= 20 ? [3, 2, 2] : [3, 2];
+  const groupSizes = count < 14 ? [2] : [3, 2];
   const extra = groupSizes.reduce((sum, size) => sum + size - 1, 0);
-  const centres = spreadArenaPoints(world, count - extra, avoid, fits);
+  const route = world.pathFrom(cache.x, cache.z);
+  const alongRoute = spreadArenaPoints(world, Math.floor(count / 5), avoid, point => fits(point)
+    && route.some(step => gap(point, step) < 6 && world.lineClear(point.x, point.z, step.x, step.z, .55)));
+  const centres = [...spreadArenaPoints(world, count - extra - alongRoute.length, [...avoid, ...alongRoute], fits), ...alongRoute];
   const patrols = [...centres];
   const groupCentres = new Set();
   for (const size of groupSizes) {
@@ -128,4 +135,34 @@ export function placeArenaPatrols(world, count, player, cache, posts, noticeRang
     patrols.push(...spreadArenaPoints(world, count - patrols.length, [...avoid, ...patrols], fits));
   }
   return patrols;
+}
+
+export function sendRouteInterceptors(world, player, enemies, route, time, limit) {
+  const active = enemies.filter(enemy => enemy.alive && enemy.intercept?.until > time);
+  if (active.length >= limit) return false;
+  const alreadyIntercepting = active.length;
+  const available = enemies.filter(enemy => enemy.alive && enemy.home && !enemy.guardPost
+    && !enemy.arrival && !enemy.intercept && !enemy.packLeader && enemy.interest <= 0
+    && !(enemy.noticeAfter > time) && (enemy.nextIntercept ?? 0) <= time && gap(enemy, player) < 17);
+  for (const point of route.slice(9, -5).slice(0, 7).reverse()) {
+    if (gap(player, point) < 6 || !world.pickupPoint(point, .75)
+      || active.some(enemy => gap(point, enemy.intercept) < 4)
+      || enemies.some(enemy => enemy.alive && gap(point, enemy) < 2)) continue;
+    let best = -1, distance = 10;
+    for (const [index, enemy] of available.entries()) {
+      const approach = gap(point, enemy);
+      if (approach < distance && approach < gap(point, player) * .85
+        && world.lineClear(enemy.x, enemy.z, point.x, point.z, enemy.size)) {
+        best = index;
+        distance = approach;
+      }
+    }
+    if (best < 0) continue;
+    const [enemy] = available.splice(best, 1);
+    enemy.intercept = { ...point, until: time + 5.5 };
+    enemy.nextIntercept = time + 13;
+    active.push(enemy);
+    if (active.length >= limit || !available.length) break;
+  }
+  return active.length > alreadyIntercepting;
 }
