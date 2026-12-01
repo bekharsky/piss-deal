@@ -86,7 +86,7 @@ export function bindShareButtons({
     try {
       const { score } = getResult();
       const points = score.toLocaleString();
-      const message = `I scored ${points} points in Helsinki’s most questionable Christmas game. Try it too at ${GAME_URL}`;
+      const message = `I scored ${points} points in Helsinki’s most controversial Christmas game. Try it too at ${GAME_URL}`;
       const data = {
         title: `${points} points in Piss Deal`,
         text: message,

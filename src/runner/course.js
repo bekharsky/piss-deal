@@ -33,6 +33,7 @@ export const GOOSE_BITE_PAUSE = .14;
 export const GOOSE_ESCAPE_GAP = 2.5;
 const GOOSE_LATERAL_SPEED = 4.6;
 const GOOSE_LUNGE_SPEED = 1.2;
+const GOOSE_PAIR_SPACING = 1.3;
 const REAR_TRAM_LEAD = 34;
 const REAR_TRAM_CLOSING_SPEED = 10;
 const REAR_TRAM_PASS_SPEED = 16;
@@ -566,12 +567,18 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
             if (traffic.kind === 'goose') {
               const oldGooseX = traffic.x ?? lanes[traffic.lane];
               const gap = traffic.progress - state.distance;
-              if (traffic.goosePhase !== 'attack' && gap <= GOOSE_ATTACK_LEAD && gap > 0) traffic.goosePhase = 'attack';
+              if (traffic.goosePhase !== 'attack' && gap <= GOOSE_ATTACK_LEAD && gap > 0) {
+                traffic.goosePhase = 'attack';
+                const flock = state.traffic
+                  .filter(other => other.kind === 'goose' && other.row === traffic.row && other.alive && !other.cleared)
+                  .sort((a, b) => a.lane - b.lane);
+                traffic.attackOffset = (flock.indexOf(traffic) - (flock.length - 1) / 2) * GOOSE_PAIR_SPACING;
+              }
               // A goose that falls behind abandons the chase, so boosting away
               // or slipping past it must break the attack.
               if (traffic.goosePhase === 'attack' && gap < -GOOSE_ESCAPE_GAP) traffic.goosePhase = 'lane';
               if (traffic.goosePhase === 'attack' && traffic.alive && !traffic.cleared && !traffic.hit) {
-                const dx = state.x - oldGooseX;
+                const dx = state.x + (traffic.attackOffset ?? 0) - oldGooseX;
                 traffic.x = oldGooseX + Math.sign(dx) * Math.min(Math.abs(dx), GOOSE_LATERAL_SPEED * step);
                 traffic.progress -= GOOSE_LUNGE_SPEED * step;
                 const worldDx = traffic.x - oldGooseX;

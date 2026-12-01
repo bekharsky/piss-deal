@@ -69,7 +69,6 @@ export function routeAhead(route, player, minDistance = 6, maxDistance = 26) {
   return points;
 }
 
-
 export function placeArenaBonuses(world, player, cache, reserved, strength) {
   const kinds = ['battery', 'medkit', 'skates', 'medkit', 'battery', 'medkit', 'skates', 'battery', 'medkit'];
   if (strength >= 2) kinds.push('skates');

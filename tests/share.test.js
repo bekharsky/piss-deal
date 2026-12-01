@@ -29,7 +29,7 @@ test('native score sharing sends a first-person message with the game link', asy
 
   assert.deepEqual(share.mock.calls[0].arguments[0], {
     title: `${(1797).toLocaleString()} points in Piss Deal`,
-    text: `I scored ${(1797).toLocaleString()} points in Helsinki’s most questionable Christmas game. Try it too at ${gameUrl}`,
+    text: `I scored ${(1797).toLocaleString()} points in Helsinki’s most controversial Christmas game. Try it too at ${gameUrl}`,
   });
   assert.equal(scoreStatus.textContent, '');
   assert.equal(scoreButton.disabled, false);
@@ -44,7 +44,7 @@ test('copying a score preserves the player, points, and game link', async t => {
   await scoreButton.click();
 
   assert.deepEqual(writeText.mock.calls[0].arguments, [
-    `I scored ${(1797).toLocaleString()} points in Helsinki’s most questionable Christmas game. Try it too at ${gameUrl}`,
+    `I scored ${(1797).toLocaleString()} points in Helsinki’s most controversial Christmas game. Try it too at ${gameUrl}`,
   ]);
   assert.equal(scoreStatus.textContent, 'Score and game link copied.');
 });
@@ -56,7 +56,7 @@ test('a prepared score is attached as a PNG alongside the game link', async t =>
   const { scoreButton, prepareScore, cardDownload } = scoreShare(async () => file);
   await prepareScore();
   await scoreButton.click();
-  assert.equal(share.mock.calls[0].arguments[0].text, `I scored ${(1797).toLocaleString()} points in Helsinki’s most questionable Christmas game. Try it too at ${gameUrl}`);
+  assert.equal(share.mock.calls[0].arguments[0].text, `I scored ${(1797).toLocaleString()} points in Helsinki’s most controversial Christmas game. Try it too at ${gameUrl}`);
   assert.deepEqual(share.mock.calls[0].arguments[0].files, [file]);
   assert.equal(cardDownload.hidden, true);
 });

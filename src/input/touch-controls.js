@@ -2,7 +2,7 @@
 export function createTouchControls({ zone, stick, thumb, fireZone, fireButton, fireHome, onFireStart, onInput = () => {} }) {
   const radius = 44;
   const deadzone = 0.1;
-  const input = { x: 0, z: 0, aimHeading: null, aimX: 0, aimY: 0, firing: false };
+  const input = { x: 0, z: 0, aimHeading: null, aimX: 0, firing: false };
   let enabled = false;
   let movePointer = null, firePointer = null;
   let originX = 0, originY = 0;
@@ -29,7 +29,6 @@ export function createTouchControls({ zone, stick, thumb, fireZone, fireButton, 
     input.firing = false;
     input.aimHeading = null;
     input.aimX = 0;
-    input.aimY = 0;
     fireButton.classList.toggle('returning', !immediate);
     drawFire(homeX, homeY);
     fireButton.classList.remove('pressed');
@@ -110,7 +109,6 @@ export function createTouchControls({ zone, stick, thumb, fireZone, fireButton, 
     if (distance >= 10) {
       input.aimHeading = Math.atan2(dx, dy);
       input.aimX = dx / distance;
-      input.aimY = dy / distance;
     }
     if (distance > radius) {
       aimX = event.clientX - dx * radius / distance;
