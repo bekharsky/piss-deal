@@ -86,7 +86,7 @@ export function bindShareButtons({
     try {
       const { nickname, score } = getResult();
       const points = score.toLocaleString();
-      const message = `${nickname} scored ${points} points in Piss Deal.`;
+      const message = `${nickname} scored ${points} points in Piss Deal. Play at ${GAME_URL}`;
       const data = {
         title: `${points} points in Piss Deal`,
         text: message,

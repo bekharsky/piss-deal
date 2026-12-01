@@ -29,7 +29,7 @@ test('native score sharing sends the player and score with the direct game link'
 
   assert.deepEqual(share.mock.calls[0].arguments[0], {
     title: `${(1797).toLocaleString()} points in Piss Deal`,
-    text: `Frosty Goose scored ${(1797).toLocaleString()} points in Piss Deal.`,
+    text: `Frosty Goose scored ${(1797).toLocaleString()} points in Piss Deal. Play at ${gameUrl}`,
     url: gameUrl,
   });
   assert.equal(scoreStatus.textContent, '');

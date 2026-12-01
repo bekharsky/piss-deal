@@ -3,6 +3,7 @@ import { listLeaderboardRuns, saveLeaderboardRun } from './leaderboard-runs.js';
 
 const GAME_PAGE_URL = 'https://piss-deal.online/';
 const ALLOWED_ORIGINS = new Set([
+  'https://piss-deal.online',
   'https://bekharsky.github.io',
   'http://127.0.0.1:5173',
   'http://localhost:5173',
