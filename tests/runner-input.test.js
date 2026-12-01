@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bindRunnerInput, createLaneSteering, runnerThrottle } from '../src/runner/runner-input.js';
+import { bindRunnerInput, createLaneSteering, runnerAimTarget, runnerThrottle } from '../src/runner/runner-input.js';
 
 function setup() {
   globalThis.window = new EventTarget(); globalThis.document = new EventTarget();
@@ -65,4 +65,15 @@ test('horizontal joystick steps promptly, repeats while held and resets on neutr
   steering.update(0, .01); steering.update(-1, .01); assert.equal(steps.length, 4);
   steering.reset(); steering.update(0, 20); assert.equal(steps.length, 4);
   steering.update(1, .01); assert.equal(steps.at(-1), 1);
+});
+
+test('runner aim follows the pointer or the right stick and stays within 45 degrees', () => {
+  const limit = Math.PI / 4;
+  assert.equal(runnerAimTarget(), 0);
+  assert.equal(runnerAimTarget({ mouseAiming: true, mouseX: .5 }), 0);
+  assert.equal(runnerAimTarget({ mouseAiming: true, mouseX: 1 }), limit);
+  assert.equal(runnerAimTarget({ mouseAiming: true, mouseX: 0 }), -limit);
+  assert.equal(runnerAimTarget({ mouseAiming: true, mouseX: 2 }), limit);
+  assert.equal(runnerAimTarget({ firing: true, stickX: .5 }), limit / 2);
+  assert.equal(runnerAimTarget({ firing: false, stickX: .5 }), 0);
 });

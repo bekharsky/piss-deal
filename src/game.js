@@ -1,5 +1,5 @@
 import { balanceSpeech } from './ui/speech-layout.js';
-import { arenaBalance, OPENING_GOOSE_RADIUS, placeArenaBonuses, placeArenaPatrols, placeOpeningGeese, sendRouteInterceptors, spreadArenaPoints } from './arena/arena-layout.js';
+import { arenaBalance, OPENING_GOOSE_RADIUS, placeArenaBonuses, placeArenaPatrols, placeOpeningGeese, routeAhead, sendRouteInterceptors, spreadArenaPoints } from './arena/arena-layout.js';
 import { bindShareButtons } from './ui/share.js';
 import * as THREE from 'three';
 import { createHero, animateHero, animateSkating, HERO_HEIGHT, HERO_BASE_HEIGHT } from './actors/hero.js';
@@ -88,7 +88,6 @@ const levelDial = document.querySelector('#level-dial');
 const levelProgressArc = document.querySelector('#level-progress-arc');
 const healthProgressArc = document.querySelector('#health-progress-arc');
 const sleighProgress = document.querySelector('#sleigh-progress');
-const radarSector = document.querySelector('#radar-sector');
 const introOverlay = document.querySelector('#sleigh-intro');
 const skipIntro = document.querySelector('#skip-intro');
 const cameoSpeechTemplate = document.querySelector('#cameo-speech');
@@ -201,7 +200,8 @@ const victoryFlight = createVictoryFlight(scene, sleighParts);
 const cameraRig = createGameCamera();
 const { camera } = cameraRig;
 cameraRig.frame(world.spawn.x, world.spawn.z, 0, true);
-const radarSleigh = createRadarSleigh(scene, sleighParts, sleighProgress, camera);
+const radarSleigh = createRadarSleigh(sleighParts, sleighProgress);
+const radarSector = radarSleigh.sector;
 
 const skyLight = new THREE.HemisphereLight();
 scene.add(skyLight);
@@ -398,7 +398,7 @@ let preparedDistrict = null;
 const frameClock = createFrameClock();
 const isRunner = () => world.mode === 'runner';
 const runnerSession = createRunnerSession({
-  world, player, cameraRig, seagulls, medkits, touchControls, keys,
+  world, player, cameraRig, seagulls, medkits, touchControls, keys, mouseAim,
   heroHeight: HERO_HEIGHT, heroScale: HERO_SCALE,
   isPlaying: () => playing,
   onImpact({ x, z, kind }, fatal) {
@@ -712,24 +712,26 @@ function concealedGooseApproach(x, z) {
 
 function reinforceGeese() {
   if (searchTime < nextGooseArrival) return;
-  nextGooseArrival = searchTime + arenaEncounter.arrivalInterval + Math.random() * 8;
+  nextGooseArrival = searchTime + arenaEncounter.arrivalInterval + Math.random() * arenaEncounter.arrivalIntervalJitter;
   const alive = enemies.filter(enemy => enemy.alive);
   const ambushCount = itinerary[levelIndex].passageAmbushes?.length ?? 0;
   const limit = arenaEncounter.guards + arenaEncounter.patrols + ambushCount + arenaEncounter.arrivalSize;
   let remaining = Math.min(arenaEncounter.arrivalSize, limit - alive.length);
   if (remaining <= 0) return;
   world.routeTo(player.x, player.z);
+  sleighRoute = world.pathFrom(sleighCache.point.x, sleighCache.point.z);
+  // Land on the route ahead of the hero; never drop reinforcements around
+  // his current position.
+  const ahead = routeAhead(sleighRoute, player, 9, 26);
+  if (!ahead.length) { nextGooseArrival = searchTime + 9; return; }
   const landings = [];
-  const ahead = sleighRoute.slice(12, Math.min(27, sleighRoute.length - 6));
   for (let attempt = 0; attempt < 90 && remaining > 0; attempt++) {
     const heading = Math.random() * Math.PI * 2;
-    const intercept = attempt < 56 && ahead.length;
-    const anchor = intercept ? ahead[Math.floor(Math.random() * ahead.length)] : player;
-    const radius = intercept ? Math.random() * 3.5 : 15 + Math.random() * 9;
-    const point = world.pickupPoint({ x: anchor.x + Math.cos(heading) * radius, z: anchor.z + Math.sin(heading) * radius }, .75);
+    const anchor = ahead[Math.floor(Math.random() * ahead.length)];
+    const point = world.pickupPoint(anchor, .75);
     const approach = point ? Math.hypot(point.x - player.x, point.z - player.z) : 0;
     if (!point || alive.some(enemy => Math.hypot(enemy.x - point.x, enemy.z - point.z) < 3.5)
-      || approach < 9 || Math.hypot(point.x - sleighCache.point.x, point.z - sleighCache.point.z) < 7
+      || approach < 7 || Math.hypot(point.x - sleighCache.point.x, point.z - sleighCache.point.z) < 7
       || landings.some(other => Math.hypot(other.x - point.x, other.z - point.z) < 5)) continue;
     for (let i = 0; i < 16; i++) {
       const direction = heading + i * Math.PI / 4;
@@ -833,7 +835,7 @@ function enterDistrict({ index }) {
   } else {
     arenaEncounter = arenaBalance(arenaStrength);
     nextGooseIntercept = arenaEncounter.interceptInterval;
-    nextGooseArrival = arenaEncounter.firstArrival + Math.random() * 7;
+    nextGooseArrival = arenaEncounter.firstArrival + Math.random() * arenaEncounter.arrivalJitter;
     const ambushes = world.passageAmbushes ?? district.passageAmbushes ?? [];
     const reserved = ambushes.flatMap(({ goose, bonus }) => [goose, bonus]);
     const guardFits = point => Math.hypot(point.x - player.x, point.z - player.z) > OPENING_GOOSE_RADIUS + 1
@@ -928,6 +930,7 @@ function isMouseFiring() {
 }
 
 function updateMouseAim({ x, y }) {
+  if (isRunner()) return;
   camera.updateMatrixWorld();
   aimScreen.set(x * 2 - 1, 1 - y * 2);
   aimRay.setFromCamera(aimScreen, camera);
@@ -960,7 +963,7 @@ function updateMouseAim({ x, y }) {
 }
 
 function syncMouseAim() {
-  const enabled = mouseSupported && !usingTouchControls && playing && !pauseDialog.open && !isRunner() && !gameInterlude();
+  const enabled = mouseSupported && !usingTouchControls && playing && !pauseDialog.open && !gameInterlude();
   mouseAim.setEnabled(enabled);
 }
 
@@ -1504,7 +1507,7 @@ function animate(now) {
   if (!pauseDialog.open && !gameInterlude() && !victoryFlight.visible) weather.update(dt, isRunner() ? runnerSession.state.distance : 0);
   if (player.model && !sleighAssembly.active && !intro && !victoryFlight.visible) world.updateVisibility(camera, player.root, HERO_HEIGHT, dt);
   updateSleighRadar(dt);
-  radarSleigh.update(dt, playing && !pauseDialog.open && !gameInterlude(), viewWidth, viewHeight);
+  radarSleigh.update(dt, playing && !pauseDialog.open && !gameInterlude());
   if (intro) intro.render(renderer);
   else if (sleighAssembly.active) sleighAssembly.render(renderer);
   else if (victoryFlight.visible) renderer.render(scene, victoryFlight.camera);

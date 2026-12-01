@@ -7,12 +7,14 @@ export function arenaBalance(strength) {
   return {
     guards: Math.min(6, 3 + strength),
     guardPursuers: Math.min(4, 1 + strength),
-    patrols: 14 + step * 3,
+    patrols: [16, 19, 21, 23][Math.min(3, strength - 1)],
     openingGeese: 2 + Math.floor(strength / 2),
     openingGrace: strength === 1 ? 3 : 0,
     biteGrace: 2.2 - step * .2,
-    firstArrival: 53 - step * 7,
-    arrivalInterval: 42 - step * 5,
+    firstArrival: strength >= 4 ? 53 - step * 7 : 8,
+    arrivalInterval: strength >= 4 ? 42 - step * 5 : 8,
+    arrivalJitter: strength >= 4 ? 7 : 2,
+    arrivalIntervalJitter: strength >= 4 ? 8 : 2,
     arrivalSize: strength < 3 ? 1 : 2,
     interceptInterval: 12 - step * 2,
     interceptLimit: strength < 3 ? 1 : 2,
@@ -44,6 +46,25 @@ export function spreadArenaPoints(world, count, avoid, accept = () => true, clea
     }
     if (best < 0) break;
     points.push(candidates.splice(best, 1)[0].point);
+  }
+  return points;
+}
+
+// The navigation route ends at the hero. Walk back from that end so
+// reinforcements land on the path ahead of the hero, not behind him.
+export function routeAhead(route, player, minDistance = 6, maxDistance = 26) {
+  if (!route.length) return [];
+  const first = route[0], last = route[route.length - 1];
+  const forward = Math.hypot(first.x - player.x, first.z - player.z)
+    <= Math.hypot(last.x - player.x, last.z - player.z);
+  const points = [];
+  let previous = player, travelled = 0;
+  for (let step = 0; step < route.length; step++) {
+    const point = route[forward ? step : route.length - 1 - step];
+    travelled += Math.hypot(point.x - previous.x, point.z - previous.z);
+    previous = point;
+    if (travelled > maxDistance) break;
+    if (travelled >= minDistance) points.push(point);
   }
   return points;
 }
@@ -144,7 +165,7 @@ export function sendRouteInterceptors(world, player, enemies, route, time, limit
   const available = enemies.filter(enemy => enemy.alive && enemy.home && !enemy.guardPost
     && !enemy.arrival && !enemy.intercept && !enemy.packLeader && enemy.interest <= 0
     && !(enemy.noticeAfter > time) && (enemy.nextIntercept ?? 0) <= time && gap(enemy, player) < 17);
-  for (const point of route.slice(9, -5).slice(0, 7).reverse()) {
+  for (const point of routeAhead(route, player, 6, 15).reverse()) {
     if (gap(player, point) < 6 || !world.pickupPoint(point, .75)
       || active.some(enemy => gap(point, enemy.intercept) < 4)
       || enemies.some(enemy => enemy.alive && gap(point, enemy) < 2)) continue;

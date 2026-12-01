@@ -26,6 +26,13 @@ const PASSERBY_LANE_OFFSET = 1.35;
 const CAMEO_JOG_SPEED = 2.8;
 const FIRST_BUSY_CAMEO_DISTANCE = 22;
 const RUNNER_COLLISION_DAMAGE = 1;
+export const GOOSE_ATTACK_LEAD = 28;
+export const GOOSE_BITE_RANGE = 1.45;
+const GOOSE_BITE_WIDTH = 1.05;
+export const GOOSE_BITE_PAUSE = .14;
+export const GOOSE_ESCAPE_GAP = 2.5;
+const GOOSE_LATERAL_SPEED = 4.6;
+const GOOSE_LUNGE_SPEED = 1.2;
 const REAR_TRAM_LEAD = 34;
 const REAR_TRAM_CLOSING_SPEED = 10;
 const REAR_TRAM_PASS_SPEED = 16;
@@ -307,6 +314,7 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
         && c.progress - state.distance + 22 + profile.depth >= meetFrom
         && c.progress - state.distance - 22 - profile.depth <= meetTo)) continue;
       const agent = { id: nextId, lane, safeLane, row: state.elapsed, encounter: encounter.pattern, progress, speed, kind, color: tram || goose ? kind : TRAFFIC_COLORS[choose(3)], hp: roadworks || tram ? 1.5 : riderHealth(kind), x: lanes[lane], z: state.distance - progress, size: profile.size, hitHeight: profile.hitHeight, alive: true, hit: false, passed: false, hitUntil: 0 };
+      if (goose) Object.assign(agent, { goosePhase: 'lane', heading: 0 });
       if (state.traffic.some(existing => trafficRoutesConflict(agent, existing))) continue;
       candidates.push(agent);
     }
@@ -555,7 +563,43 @@ export function createRunnerRun({ length = BAANA_LENGTH, random = Math.random, r
               traffic.speed = -(state.distance - oldDistance) / step - closing;
             }
             traffic.progress -= traffic.speed * step;
-            traffic.x = lanes[traffic.lane];
+            if (traffic.kind === 'goose') {
+              const oldGooseX = traffic.x ?? lanes[traffic.lane];
+              const gap = traffic.progress - state.distance;
+              if (traffic.goosePhase !== 'attack' && gap <= GOOSE_ATTACK_LEAD && gap > 0) traffic.goosePhase = 'attack';
+              // A goose that falls behind abandons the chase, so boosting away
+              // or slipping past it must break the attack.
+              if (traffic.goosePhase === 'attack' && gap < -GOOSE_ESCAPE_GAP) traffic.goosePhase = 'lane';
+              if (traffic.goosePhase === 'attack' && traffic.alive && !traffic.cleared && !traffic.hit) {
+                const dx = state.x - oldGooseX;
+                traffic.x = oldGooseX + Math.sign(dx) * Math.min(Math.abs(dx), GOOSE_LATERAL_SPEED * step);
+                traffic.progress -= GOOSE_LUNGE_SPEED * step;
+                const worldDx = traffic.x - oldGooseX;
+                const worldDz = -(traffic.progress - oldProgress);
+                if (worldDx || worldDz) {
+                  const turn = Math.atan2(worldDx, worldDz), heading = traffic.heading ?? 0;
+                  traffic.heading = heading + Math.atan2(Math.sin(turn - heading), Math.cos(turn - heading)) * .35;
+                }
+                const biteGap = traffic.progress - state.distance;
+                if (Math.abs(traffic.x - state.x) <= GOOSE_BITE_WIDTH
+                  && Math.abs(biteGap) <= GOOSE_BITE_RANGE
+                  && state.invulnerable <= 0) {
+                  traffic.z = -biteGap;
+                  traffic.hit = true;
+                  traffic.recoiling = true;
+                  traffic.hitUntil = state.elapsed + .18;
+                  state.invulnerable = .9;
+                  state.hitStop = GOOSE_BITE_PAUSE;
+                  impacts.push({ x: (traffic.x + state.x) / 2, z: Math.max(-1.2, Math.min(.35, traffic.z)), kind: 'goose' });
+                  hits++;
+                  damage += RUNNER_COLLISION_DAMAGE;
+                }
+              } else {
+                traffic.x = lanes[traffic.lane];
+              }
+            } else {
+              traffic.x = lanes[traffic.lane];
+            }
           }
           const gap = traffic.progress - state.distance;
           traffic.z = -gap;

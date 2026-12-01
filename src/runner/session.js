@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { animateHero } from '../actors/hero.js';
-import { smoothTouchHeading } from '../input/movement.js';
 import { createRunnerRun, roadworkBlocksMedkit, trafficProfile } from './course.js';
-import { createLaneSteering, runnerThrottle } from './runner-input.js';
+import { createLaneSteering, runnerAimTarget, runnerThrottle } from './runner-input.js';
 
 const MEDKIT_SECTIONS = [[.13, .31], [.42, .58], [.68, .87]];
 
@@ -30,12 +29,12 @@ export function placeRunnerMedkits(run, definition, random = Math.random) {
 // Owns the runner's simulation and presentation. The game shell supplies only
 // cross-mode effects (health, spray, and campaign transitions).
 export function createRunnerSession({
-  world, player, cameraRig, seagulls, medkits, touchControls, keys,
+  world, player, cameraRig, seagulls, medkits, touchControls, keys, mouseAim,
   heroHeight, heroScale, isPlaying, onDamage, onImpact, onCrash, onSpray, onCollect,
   onProgress, onFinish,
 }) {
   let run = createRunnerRun(), lastPresented = 0, lastHitStop = 0;
-  let course = null, lateMedkit = false, placedMedkits = [];
+  let course = null, lateMedkit = false, placedMedkits = [], aimYaw = 0;
   const steering = createLaneSteering(direction => run.dodge(direction));
 
   function start(definition) {
@@ -43,6 +42,7 @@ export function createRunnerSession({
     run = createRunnerRun({ ...definition, medkitSites: placedMedkits });
     course = definition;
     lateMedkit = false;
+    aimYaw = 0;
     placedMedkits.push(...placeRunnerMedkits(run, course));
     medkits.reset(player, placedMedkits);
     player.invulnerable = 0;
@@ -66,7 +66,15 @@ export function createRunnerSession({
     run.setThrottle(runnerThrottle(keys, touchControls.input.z));
     const result = run.update(dt), state = run.state;
     player.x = state.x; player.z = 0;
-    player.heading = smoothTouchHeading(player.heading, Math.PI, dt);
+    const targetAim = runnerAimTarget({
+      mouseAiming: !!mouseAim?.aiming,
+      mouseX: mouseAim?.position.x ?? .5,
+      stickX: touchControls.input.aimX ?? 0,
+      firing: touchControls.input.firing,
+    });
+    aimYaw = THREE.MathUtils.damp(aimYaw, targetAim, 14, dt);
+    player.heading = Math.PI - aimYaw;
+    player.targetHeading = player.heading;
     player.dx = Math.sin(player.heading); player.dz = Math.cos(player.heading);
     player.root.position.set(player.x, 0, 0); player.root.rotation.y = player.heading;
     const stopped = result.crash || state.hitStop > 0;
@@ -76,7 +84,7 @@ export function createRunnerSession({
     player.body.position.y = Math.abs(Math.sin(player.runTime)) * .035 * heroScale * player.runBlend;
     player.body.rotation.x = THREE.MathUtils.damp(player.body.rotation.x, -.05 - run.pace * .15, 8, dt);
     player.body.rotation.z = THREE.MathUtils.damp(player.body.rotation.z, (run.lanes[state.lane] - state.x) * -.055, 12, dt);
-    animateHero(player.rig, player.runTime, player.runBlend, Math.PI - player.heading);
+    animateHero(player.rig, player.runTime, player.runBlend, aimYaw);
     player.root.updateMatrixWorld(true);
     player.invulnerable = state.invulnerable;
     const firing = keys.has('Space') || keys.has('Fire') || touchControls.input.firing || player.tapTimer > 0;

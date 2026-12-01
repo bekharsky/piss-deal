@@ -35,6 +35,16 @@ export function createLaneSteering(dodge) {
   };
 }
 
+export const RUNNER_AIM_LIMIT = Math.PI / 4;
+
+// The runner keeps travelling straight while the upper body and spray turn
+// toward the pointer or the right stick. Clamp the offset so the hero never
+// looks backwards on a track.
+export function runnerAimTarget({ mouseAiming = false, mouseX = .5, stickX = 0, firing = false } = {}) {
+  const axis = mouseAiming ? (mouseX - .5) * 2 : firing ? stickX : 0;
+  return Math.max(-1, Math.min(1, axis)) * RUNNER_AIM_LIMIT;
+}
+
 // Both runner maps use the vertical stick axis for speed. Keyboard input takes
 // precedence so opposite held keys cancel rather than exposing stale touch input.
 export function runnerThrottle(keys, stickZ = 0) {

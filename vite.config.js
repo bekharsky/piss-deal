@@ -10,6 +10,7 @@ export default defineConfig({
         game: resolve(import.meta.dirname, 'index.html'),
         credits: resolve(import.meta.dirname, 'credits.html'),
         leaderboard: resolve(import.meta.dirname, 'leaderboard.html'),
+        radar: resolve(import.meta.dirname, 'radar.html'),
       },
       output: {
         manualChunks(id) {

@@ -65,8 +65,9 @@ test('the opening tram pair leaves the center lane free', () => {
   }
 });
 
-// Use only the information a player can see: longitudinal traffic and the
-// marked lanes of each warned side-street approach. No invulnerability or kills.
+// Use only the information a player can see: longitudinal traffic, the
+// marked lanes of each warned side-street approach, and spray for geese that
+// commit to an attack. No invulnerability.
 function steer(run, preferredTrack) {
   const state = run.state;
   const rear = state.traffic.find(a => a.rear && !a.passed);
@@ -85,6 +86,16 @@ function steer(run, preferredTrack) {
   if (lane !== undefined) run.dodge(lane - state.lane);
 }
 
+function defend(run) {
+  const state = run.state;
+  for (const agent of state.traffic) {
+    const gap = agent.progress - state.distance;
+    if (agent.kind === 'goose' && agent.alive && !agent.passed && gap < 20 && gap > -5) {
+      run.sprayHit(agent.id, { damage: 2 });
+    }
+  }
+}
+
 test('tram and cross-scooter traffic leaves a complete safe route across frame rates', () => {
   const courseKinds = new Set();
   let centerCrossing = false;
@@ -98,6 +109,7 @@ test('tram and cross-scooter traffic leaves a complete safe route across frame r
     const seen = new Set(), rearTrams = new Set();
     while (!run.state.finished) {
       steer(run);
+      defend(run);
       const result = run.update(1 / fps); hits += result.hits;
       assert.equal(result.crash, null, `${fps} FPS, seed ${seed}`);
       if (result.warning) { warnings++; sideWarnings.add(result.warning.includes('LEFT') ? 'left' : 'right'); }
@@ -294,6 +306,7 @@ test('both runners leave a safe path at full brake, boost and changing pace betw
       const committedCrossing = run.state.crossings.some(c => c.phase === 'warning' || c.phase === 'crossing');
       if (mode !== 'vary' || !committedCrossing) run.setThrottle(mode === 'vary' ? Math.sin(run.state.elapsed * 1.7) : mode);
       steer(run);
+      defend(run);
       const result = run.update(1 / fps); hits += result.hits;
       for (const agent of run.state.traffic) if (agent.speed === 0) {
         assert.ok(!medkitSites.some(kit => roadworkBlocksMedkit(kit, agent.x, agent.progress, trafficProfile(agent.kind).depth)));
