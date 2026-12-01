@@ -84,23 +84,26 @@ export function bindShareButtons({
     scoreButton.disabled = true;
     scoreStatus.textContent = '';
     try {
-      const { nickname, score } = getResult();
+      const { score } = getResult();
       const points = score.toLocaleString();
-      const message = `${nickname} scored ${points} points in Piss Deal. Play at ${GAME_URL}`;
+      const message = `I scored ${points} points in Piss Deal. Try it too at ${GAME_URL}`;
       const data = {
         title: `${points} points in Piss Deal`,
         text: message,
-        url: GAME_URL,
       };
       const attachment = card && { ...data, files: [card] };
-      const isSupported = attachment && navigator.canShare?.(attachment);
+      let canShareAttachment = !!attachment;
+      if (canShareAttachment && typeof navigator.canShare === 'function') {
+        try { canShareAttachment = navigator.canShare(attachment); }
+        catch { canShareAttachment = false; }
+      }
       const shared = await shareOrCopy(
-        isSupported ? attachment : data,
+        canShareAttachment ? attachment : data,
         message,
         scoreStatus,
         'Score and game link copied.',
       );
-      if (card && cardDownload && (!isSupported || !shared)) {
+      if (card && cardDownload && (!canShareAttachment || !shared)) {
         cardUrl ||= URL.createObjectURL(card);
         cardDownload.href = cardUrl;
         cardDownload.hidden = false;

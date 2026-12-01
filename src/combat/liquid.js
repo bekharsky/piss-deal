@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 const STEP = 1 / 30;
-const FLOW_RATE = 80;
+const FLOW_RATE = 100;
 const MIN_SPEED = 2.4;
 const MAX_SPEED = 9;
 const MIN_LIFT = -2.3;
@@ -12,6 +12,8 @@ const RADIUS = 0.035;
 const VISUAL_WIDTH = 0.55;
 const SPLASH_RADIUS = 0.45;
 const HIT_INTERVAL = 0.16;
+// Test enemy intersections at 15 Hz and sweep the full interval to avoid skipped hits.
+const ENEMY_HIT_CHECK_INTERVAL = 1 / 15;
 const MAX_PARCELS = 160;
 const MAX_DROPS = 80;
 const SIDES = 6;
@@ -99,6 +101,7 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, getHitTime =
   const previousOrigin = new THREE.Vector3();
   const direction = new THREE.Vector3(0, 0, 1);
   const emissionOrigin = new THREE.Vector3();
+  const enemyCheckStart = new THREE.Vector3();
   const impact = new THREE.Vector3();
   const delta = new THREE.Vector3();
   const tangent = new THREE.Vector3();
@@ -113,7 +116,7 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, getHitTime =
   const dummy = new THREE.Object3D();
   let time = 0, accumulator = 0, emission = 0, sequence = 0, batch = 0;
   let heldTime = 0, speed = MIN_SPEED, lift = MIN_LIFT;
-  let wasFiring = false, nextSplash = 0, nextRipple = 0;
+  let wasFiring = false, nextSplash = 0, nextRipple = 0, nextGroundHitCheck = 0;
   let aimTarget = null;
   // Battery side streams start later, but must share the centre jet's cooldown.
   const hitTime = getHitTime ?? (() => time);
@@ -269,6 +272,8 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, getHitTime =
   }
 
   function damageGroundSplash(point, velocity, charge) {
+    if (time < nextGroundHitCheck) return;
+    nextGroundHitCheck = time + ENEMY_HIT_CHECK_INTERVAL;
     const candidates = enemyIndex.collect(
       point.x - SPLASH_RADIUS, point.x + SPLASH_RADIUS,
       point.z - SPLASH_RADIUS, point.z + SPLASH_RADIUS,
@@ -294,7 +299,7 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, getHitTime =
       parcel.position.y -= 0.5 * GRAVITY * STEP * STEP;
       parcel.velocity.y -= GRAVITY * STEP;
       parcel.age += STEP;
-      let contact = Infinity, target = null, ground = false;
+      let contact = Infinity, target = null, targetTime = Infinity, hitTo = null, ground = false;
       if (parcel.position.y <= groundHeight) {
         contact = THREE.MathUtils.clamp((parcel.previous.y - groundHeight) / (parcel.previous.y - parcel.position.y), 0, 1);
         ground = true;
@@ -309,24 +314,34 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, getHitTime =
         }
         if (hi < contact) { contact = hi; ground = false; }
       }
-      const candidates = enemyIndex.collect(
-        Math.min(parcel.previous.x, parcel.position.x), Math.max(parcel.previous.x, parcel.position.x),
-        Math.min(parcel.previous.z, parcel.position.z), Math.max(parcel.previous.z, parcel.position.z),
-      );
-      for (const enemy of candidates) {
-        if (!enemy.alive) continue;
-        const t = enemyContact(parcel.previous, parcel.position, enemy);
-        if (!Number.isFinite(t)) continue;
-        const blockedByTarget = t >= contact && enemy.collider && !ground && !target;
-        if (t >= contact && !blockedByTarget) continue;
-        if (enemy.collider) {
-          impact.lerpVectors(parcel.previous, parcel.position, t);
-          if (!city.lineClear3D(parcel.previous, impact, radius, { ignoreColliders: [enemy.collider] })) continue;
+      if (time >= parcel.nextEnemyCheck || contact !== Infinity) {
+        const hitFrom = enemyCheckStart.copy(parcel.enemyCheckPosition);
+        hitTo = contact === Infinity
+          ? parcel.position
+          : predicted.lerpVectors(parcel.previous, parcel.position, contact);
+        const candidates = enemyIndex.collect(
+          Math.min(hitFrom.x, hitTo.x), Math.max(hitFrom.x, hitTo.x),
+          Math.min(hitFrom.z, hitTo.z), Math.max(hitFrom.z, hitTo.z),
+        );
+        for (const enemy of candidates) {
+          if (!enemy.alive) continue;
+          const t = enemyContact(hitFrom, hitTo, enemy);
+          if (!Number.isFinite(t) || t >= targetTime) continue;
+          if (enemy.collider) {
+            impact.lerpVectors(hitFrom, hitTo, t);
+            if (!city.lineClear3D(hitFrom, impact, radius, { ignoreColliders: [enemy.collider] })) continue;
+          }
+          targetTime = t;
+          target = enemy;
         }
-        if (t < contact || blockedByTarget) { contact = t; target = enemy; ground = false; }
+        parcel.enemyCheckPosition.copy(parcel.position);
+        parcel.nextEnemyCheck = time + ENEMY_HIT_CHECK_INTERVAL;
       }
-      if (contact !== Infinity) {
-        impact.lerpVectors(parcel.previous, parcel.position, contact);
+      if (target || contact !== Infinity) {
+        if (target) {
+          impact.lerpVectors(enemyCheckStart, hitTo, targetTime);
+          ground = false;
+        } else impact.lerpVectors(parcel.previous, parcel.position, contact);
         splash(impact, parcel.velocity, ground);
         if (target) damageEnemy(target, parcel.velocity, parcel.charge);
         else if (ground) damageGroundSplash(impact, parcel.velocity, parcel.charge);
@@ -454,12 +469,15 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, getHitTime =
           if (parcels.length >= MAX_PARCELS) continue;
           const parcel = parcelPool.pop() ?? {
             position: new THREE.Vector3(), previous: new THREE.Vector3(), velocity: new THREE.Vector3(),
+            enemyCheckPosition: new THREE.Vector3(),
           };
           parcel.velocity.copy(launchVelocity);
           parcel.position.copy(emissionOrigin).addScaledVector(parcel.velocity, age);
           parcel.position.y -= 0.5 * GRAVITY * age * age;
           parcel.velocity.y -= GRAVITY * age;
           parcel.previous.copy(parcel.position);
+          parcel.enemyCheckPosition.copy(parcel.position);
+          parcel.nextEnemyCheck = time;
           const breakupTime = Math.max(0.18, flightTime(emissionOrigin.y, launchVelocity.y, groundHeight) * 0.78);
           parcel.charge = state.charge; parcel.age = age; parcel.id = ++sequence;
           parcel.batch = batch; parcel.breakupTime = breakupTime;
@@ -481,6 +499,7 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, getHitTime =
     splashPool.push(...splashes);
     parcels.length = splashes.length = 0;
     accumulator = emission = 0; wasFiring = false;
+    nextGroundHitCheck = 0;
     heldTime = 0; state.charge = 0; state.blocked = false; state.airborne = false; aimTarget = null;
     surface.visible = false; droplets.count = 0; droplets.visible = false;
     if (landingMarker) landingMarker.visible = false;

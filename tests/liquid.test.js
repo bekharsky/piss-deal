@@ -52,6 +52,17 @@ test('empty liquid stays hidden without scheduling empty buffer uploads', () => 
   assert.deepEqual([surface.geometry.attributes.position.version, droplets.instanceMatrix.version], versions);
 });
 
+test('enemy candidate scans stay below 800 per second of spray', () => {
+  let scans = 0;
+  const enemyIndex = { update() {}, collect() { scans++; return []; } };
+  const { advance } = setup(false, { enemyIndex, showLandingMarker: false });
+
+  advance(60, true);
+
+  assert.ok(scans > 0);
+  assert.ok(scans < 800, `Expected throttled enemy scans, got ${scans}`);
+});
+
 const target = (x, z, hp = 100) => ({ alive: true, x, z, hp, hitHeight: .3, size: .43 });
 
 test('early geese take two direct hits at low and full pressure', () => {

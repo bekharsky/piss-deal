@@ -191,7 +191,8 @@ h1, h2 { margin: 14px 0 12px; color: var(--ink); font: 800 clamp(38px, 6vw, 58px
 .game-share-button { margin: 10px 0 0; }
 .share-status { min-height: 0; margin: 0; color: #d8d5c4; font: 500 11px/1.4 Inter, sans-serif; }
 .share-status:not(:empty) { min-height: 16px; margin-top: 6px; }
-.score-share-button { margin: -12px 0 16px; }
+.score-share-button { margin: -12px 0 8px; }
+.restart-level-button { margin: 0 0 16px; }
 #start-screen.map-debug .game-share-button { display: none; }
 .share-status:empty { display: none; }
 #start-screen h1 { margin: 12px 0 16px; color: #fff2d3; font-size: clamp(38px, 12vw, 62px); line-height: 1; white-space: nowrap; }
