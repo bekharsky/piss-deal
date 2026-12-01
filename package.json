@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@resvg/resvg-wasm": "2.6.2",
+    "howler": "2.2.4",
     "three": "0.180.0"
   }
 }

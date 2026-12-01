@@ -57,6 +57,7 @@ Footsteps, spray and additional electronic game effects are synthesized in code.
 
 ## Included libraries and fonts
 
+- Howler.js **2.2.4**, by James Simpson and GoldFire Studios. MIT licence: `public/vendor/howler/LICENSE.md`.
 - Three.js **0.180.0**, from the official `three@0.180.0` npm package. The included files are unmodified. MIT licence: `vendor/three-0.180.0/LICENSE`.
 - Inter, from `@fontsource-variable/inter@5.3.0`. SIL Open Font License: `vendor/fonts/LICENSE-Inter.txt`.
 - meshoptimizer 1.3.0 by Arseny Kapoulkine. The decoder is bundled for the hero and Duster models. [MIT licence](./public/vendor/meshoptimizer/LICENSE.md).

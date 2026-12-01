@@ -69,7 +69,7 @@ test('each arena fills separate guard posts and distributes patrols away from th
       const player = world.spawn;
       const strength = index + 1;
       const balance = arenaBalance(strength);
-      assert.equal(balance.patrols, [12, 15, 18, 21][index]);
+      assert.equal(balance.patrols, [14, 17, 20, 23][index]);
       assert.equal(balance.guardPursuers, [2, 3, 4, 4][index]);
       for (const [width, height] of [[1440, 750], [674, 775], [390, 840], [844, 390]]) {
         const view = createGameCamera();

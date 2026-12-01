@@ -7,7 +7,7 @@ export function arenaBalance(strength) {
   return {
     guards: Math.min(6, 3 + strength),
     guardPursuers: Math.min(4, 1 + strength),
-    patrols: 12 + step * 3,
+    patrols: 14 + step * 3,
     openingGeese: 2 + Math.floor(strength / 2),
     openingGrace: strength === 1 ? 3 : 0,
     biteGrace: 2.2 - step * .2,

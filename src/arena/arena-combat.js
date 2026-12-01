@@ -2,6 +2,12 @@
 // lifecycle stay with the coordinator; fatal damage stops the current step.
 const PACK_RADIUS = 9;
 const PACK_SLOTS = 4;
+const GOOSE_SIGHT_MULTIPLIER = 1.75;
+const BERSERK_SIGHT_MULTIPLIER = 1.5;
+
+export function gooseDetectionRange(sprayRange, berserk = false) {
+  return sprayRange * GOOSE_SIGHT_MULTIPLIER * (berserk ? BERSERK_SIGHT_MULTIPLIER : 1);
+}
 
 export function damagePlayerByTram(player) {
   if (player.invulnerable > 0 || player.hp <= 0) return 0;
@@ -20,7 +26,8 @@ function updateAwareness(world, player, enemies, dt, time, sprayRange, guardLimi
     const distance = Math.hypot(player.x - enemy.x, player.z - enemy.z);
     const fromHome = Math.hypot(player.x - enemy.home.x, player.z - enemy.home.z);
     const withinTerritory = fromHome <= enemy.leash;
-    const visible = withinTerritory && distance <= (sprayRange == null ? enemy.noticeRange : sprayRange * (enemy.berserk ? 1.5 : 1))
+    const noticeRange = sprayRange == null ? enemy.noticeRange : gooseDetectionRange(sprayRange, enemy.berserk);
+    const visible = withinTerritory && distance <= noticeRange
       && world.lineClear(enemy.x, enemy.z, player.x, player.z, .15);
     enemy.interest = visible && !enemy.guardPost ? enemy.interestGrace
       : withinTerritory ? Math.max(0, enemy.interest - dt) : 0;

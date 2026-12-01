@@ -1,3 +1,5 @@
+import { Howl, Howler } from 'howler';
+
 const CLIPS = {
   gooseHiss: new URL('../../assets/audio/goose-hiss.mp3', import.meta.url),
   gooseAttack: new URL('../../assets/audio/goose-attack.mp3', import.meta.url),
@@ -17,6 +19,7 @@ const CLIPS = {
 const MUSIC_VOLUME = { music: .57, introMusic: .49 };
 const MUSIC_FADE_IN = .2;
 const VOICE_GAIN = .46;
+const LOOP_CUES = new Set(['music', 'introMusic']);
 
 export function createGameAudio() {
   let context, master, music, noise;
@@ -25,24 +28,43 @@ export function createGameAudio() {
   let rotor, duckUntil = 0, pendingFanfareUntil = 0;
   let nextStep = 0, lastFoot = -1, nextHiss = 0, nextHonk = 0, nextGull = 0, nextVoice = 0;
   let jetGain, spraying = false;
+  let soundLoading = false, musicLoading = false;
   const clips = {};
+  const soundClips = {};
+
+  Howler.autoUnlock = true;
+  Howler.volume(.8);
+  for (const [cue, url] of Object.entries(CLIPS)) {
+    if (LOOP_CUES.has(cue)) continue;
+    soundClips[cue] = new Howl({ src: [url.href], format: ['mp3'], preload: false });
+  }
+
+  function initializeContext() {
+    if (!Howler.ctx || !Howler.masterGain) return false;
+    if (context === Howler.ctx) return true;
+    context = Howler.ctx;
+    master = context.createGain();
+    master.gain.value = 1;
+    master.connect(Howler.masterGain);
+    music = context.createGain();
+    music.connect(master);
+    noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+    const samples = noise.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    return true;
+  }
 
   function unlock() {
     if (!enabled) return;
-    const AudioContextClass = globalThis.AudioContext ?? globalThis.webkitAudioContext;
-    if (!AudioContextClass) return;
-    if (!context) {
-      try { context = new AudioContextClass(); }
-      catch { return; }
-      master = context.createGain();
-      master.gain.value = .8;
-      master.connect(context.destination);
-      music = context.createGain();
-      music.connect(master);
-      noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
-      const samples = noise.getChannelData(0);
-      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    if (!initializeContext()) return;
+    if (!soundLoading) {
+      soundLoading = true;
+      for (const howl of Object.values(soundClips)) howl.load();
+    }
+    if (!musicLoading) {
+      musicLoading = true;
       for (const [cue, url] of Object.entries(CLIPS)) {
+        if (!LOOP_CUES.has(cue)) continue;
         fetch(url).then(response => {
           if (!response.ok) throw new Error('Audio clip unavailable');
           return response.arrayBuffer();
@@ -92,13 +114,11 @@ export function createGameAudio() {
   function setEnabled(value) {
     enabled = value;
     if (!value) pendingFanfareUntil = 0;
-    if (context) {
-      master.gain.setTargetAtTime(value ? .8 : 0, context.currentTime, .018);
-      if (!value) {
-        setSpraying(false);
-        setMusic(null);
-        stopDrone();
-      }
+    Howler.mute(!value);
+    if (!value) {
+      setSpraying(false);
+      setMusic(null);
+      stopDrone();
     }
   }
 
@@ -169,15 +189,13 @@ export function createGameAudio() {
   }
 
   function playClip(cue, volume, rate = 1) {
-    const buffer = clips[cue];
-    if (!buffer) return false;
-    const source = context.createBufferSource(), gain = context.createGain();
-    source.buffer = buffer;
-    source.playbackRate.value = rate;
-    gain.gain.value = volume;
-    source.connect(gain).connect(master);
-    source.start();
-    return source;
+    const howl = soundClips[cue];
+    if (!howl || howl.state() !== 'loaded') return null;
+    const id = howl.play();
+    if (typeof id !== 'number') return null;
+    howl.rate(rate, id);
+    howl.volume(volume, id);
+    return { howl, id };
   }
 
   function duckMusic(duration) {
@@ -190,7 +208,7 @@ export function createGameAudio() {
 
   function stopDrone() {
     if (!rotor) return;
-    rotor.stop();
+    rotor.howl.stop(rotor.id);
     rotor = null;
   }
 
@@ -199,7 +217,7 @@ export function createGameAudio() {
     const source = playClip('droneFlight', .64);
     if (!source) return;
     rotor = source;
-    source.onended = () => { if (rotor === source) rotor = null; };
+    source.howl.once('end', () => { if (rotor === source) rotor = null; }, source.id);
   }
 
   function droneHit() {

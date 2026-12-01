@@ -62,6 +62,7 @@ export function spacedGuardPosts(world, cache, count, fits = () => true) {
 export function randomSleighCachePoint(world, player, radius = .85, camera = null, guardCount = 0, guardFits) {
   const [anchor] = world.pickupPoints('sleigh', radius);
   if (!anchor) return null;
+  world.routeTo(player.x, player.z);
   const candidates = [];
   let frustum = null;
   const cacheBounds = new THREE.Sphere(new THREE.Vector3(), 1.9);
@@ -105,7 +106,25 @@ export function randomSleighCachePoint(world, player, radius = .85, camera = nul
     addCandidate(point);
   }
 
-  if (candidates.length) return candidates[Math.floor(Math.random() * candidates.length)];
+  if (candidates.length) {
+    if (!camera) return candidates[Math.floor(Math.random() * candidates.length)];
+
+    // Keep the cache random, but bias it toward the farther end of reachable
+    // routes so each search asks the player to cross more of the district.
+    const reachable = candidates.map(point => {
+      const path = world.pathFrom(point.x, point.z);
+      if (path.length < 2) return null;
+      let distance = 0;
+      for (let i = 1; i < path.length; i++) {
+        distance += Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z);
+      }
+      return { point, distance };
+    }).filter(Boolean).sort((a, b) => a.distance - b.distance);
+    if (reachable.length) {
+      const farthestPool = reachable.slice(Math.floor(reachable.length * .6));
+      return farthestPool[Math.floor(Math.random() * farthestPool.length)].point;
+    }
+  }
   return camera ? null : anchor;
 }
 

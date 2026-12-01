@@ -240,8 +240,8 @@ test('an aggressive goose recruits visible patrols into distinct slots and leave
   assert.ok(!left.packLeader && !right.packLeader);
 });
 
-test('detection matches max spray range and aggressive geese see half as far again', () => {
-  for (const [distance, berserk, notices] of [[8, false, true], [8.01, false, false], [12, true, true], [12.01, true, false]]) {
+test('ordinary geese notice at 1.75 spray lengths and aggressive geese see 1.5 times farther', () => {
+  for (const [distance, berserk, notices] of [[14, false, true], [14.01, false, false], [21, true, true], [21.01, true, false]]) {
     const bird = { ...enemy(distance), home: { x: distance, z: 0 }, berserk, leash: 25, interest: 0, interestGrace: 3 };
     const { combat } = fixture([bird], 5, () => 8);
     combat.update(1 / 60, 0);
