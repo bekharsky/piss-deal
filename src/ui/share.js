@@ -72,7 +72,7 @@ export function bindShareButtons({
     try {
       await shareOrCopy({
         title: 'Piss Deal',
-        text: 'Bad Bad Boy needs you. Find Joulupukki’s 6 sleigh parts.',
+        text: 'Nothing says Christmas in Helsinki quite like a Bad Bad Boy on a piss deal. Find Joulupukki’s 6 sleigh parts.',
         url: GAME_URL,
       }, GAME_URL, gameStatus, 'Game link copied.');
     } finally {
@@ -86,7 +86,7 @@ export function bindShareButtons({
     try {
       const { score } = getResult();
       const points = score.toLocaleString();
-      const message = `I scored ${points} points in Piss Deal. Try it too at ${GAME_URL}`;
+      const message = `I scored ${points} points in Helsinki’s most questionable Christmas game. Try it too at ${GAME_URL}`;
       const data = {
         title: `${points} points in Piss Deal`,
         text: message,
