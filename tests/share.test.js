@@ -45,7 +45,7 @@ test('copying a score preserves the player, points, and game link', async t => {
   await scoreButton.click();
 
   assert.deepEqual(writeText.mock.calls[0].arguments, [
-    `Frosty Goose scored ${(1797).toLocaleString()} points in Piss Deal. ${gameUrl}`,
+    `Frosty Goose scored ${(1797).toLocaleString()} points in Piss Deal. Play at ${gameUrl}`,
   ]);
   assert.equal(scoreStatus.textContent, 'Score and game link copied.');
 });

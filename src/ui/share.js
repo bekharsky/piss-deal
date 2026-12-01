@@ -96,7 +96,7 @@ export function bindShareButtons({
       const isSupported = attachment && navigator.canShare?.(attachment);
       const shared = await shareOrCopy(
         isSupported ? attachment : data,
-        `${message} ${GAME_URL}`,
+        message,
         scoreStatus,
         'Score and game link copied.',
       );
