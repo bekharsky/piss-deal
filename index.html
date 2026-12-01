@@ -24,9 +24,9 @@
     <!-- Cloudflare Web Analytics -->
     <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "48491b7e51fb426c8073f7b32b32b500"}'></script>
     <!-- End Cloudflare Web Analytics -->
-    <script type="module" crossorigin src="./assets/game-DbVY9R6a.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/style-DREdpKR8.js">
-    <link rel="stylesheet" crossorigin href="./assets/style-CTOHLLUy.css">
+    <script type="module" crossorigin src="./assets/game-CL34UWd6.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/style-CIwLkLoW.js">
+    <link rel="stylesheet" crossorigin href="./assets/style-CnQQiZ-D.css">
   </head>
   <body>
     <main class="game-shell">
@@ -173,7 +173,9 @@
         <div class="card end-card holiday-card leaderboard-result-card">
           <h2 id="final-leaderboard-title" tabindex="-1">HIGH SCORES</h2>
           <div class="end-result"><span>YOUR SCORE</span><strong id="leaderboard-score">0</strong></div>
-          <button id="share-score" class="secondary-button score-share-button" type="button">SHARE SCORE</button>
+          <button id="share-score" class="primary-button score-share-button" type="button">SHARE SCORE</button>
+          <button id="restart" class="secondary-button restart-level-button" type="button">RESTART LEVEL</button>
+          <small id="restart-penalty" class="restart-penalty" hidden>−100 SCORE</small>
           <a id="download-score-card" class="score-card-download" download="piss-deal-score.png" hidden>Download score card</a>
           <div id="share-score-status" class="share-status" role="status" aria-live="polite"></div>
           <div id="score-submit-status" class="score-submit-status" role="status"></div>
@@ -183,8 +185,6 @@
             <ol id="end-leaderboard-list" class="leaderboard-list" aria-live="polite"></ol>
             <div id="end-leaderboard-status" class="leaderboard-status" role="status"></div>
           </section>
-          <button id="restart" class="primary-button" type="button">RESTART LEVEL</button>
-          <small id="restart-penalty" class="restart-penalty" hidden>−100 SCORE</small>
           <button id="reset-campaign" class="text-button reset-campaign-button" type="button" hidden>RESTART GAME</button>
         </div>
       </section>
