@@ -52,10 +52,13 @@ const MOVE_KEYS = [...RUNNER_DODGE_KEYS, 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyS']
 const keys = new Set();
 const coarsePointer = window.matchMedia('(pointer: coarse)').matches;
 let usingTouchControls = coarsePointer;
-let soundEnabled = true;
-try {
-  soundEnabled = localStorage.getItem('golden-blast-sound') !== 'false';
-} catch { /* Settings still work when browser storage is unavailable. */ }
+// Mobile Safari needs a fresh user gesture to start Web Audio. Require the
+// sound button tap each page load instead of showing an enabled-but-locked state.
+let soundEnabled = !coarsePointer;
+if (!coarsePointer) {
+  try { soundEnabled = localStorage.getItem('golden-blast-sound') !== 'false'; }
+  catch { /* Settings still work when browser storage is unavailable. */ }
+}
 const gameAudio = createGameAudio();
 const { blip } = gameAudio;
 
@@ -1648,6 +1651,7 @@ function syncSound() {
   gameAudio.setEnabled(soundEnabled);
   for (const button of soundButtons) {
     button.setAttribute('aria-pressed', String(soundEnabled));
+    button.setAttribute('aria-label', soundEnabled ? 'Mute sound' : 'Enable sound');
     button.title = soundEnabled ? 'Mute sound' : 'Enable sound';
     button.querySelector('use').setAttribute('href', soundEnabled ? '#speaker-on' : '#speaker-off');
   }
@@ -1656,7 +1660,9 @@ function syncSound() {
 for (const button of soundButtons) {
   button.addEventListener('click', () => {
     soundEnabled = !soundEnabled;
-    try { localStorage.setItem('golden-blast-sound', String(soundEnabled)); } catch { /* Storage is optional. */ }
+    if (!coarsePointer) {
+      try { localStorage.setItem('golden-blast-sound', String(soundEnabled)); } catch { /* Storage is optional. */ }
+    }
     syncSound();
     if (soundEnabled) gameAudio.unlock();
   });
