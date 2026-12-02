@@ -1236,13 +1236,15 @@ function requestMobileFullscreen() {
 
 function playFromMenu() {
   if (!player.model || !renderingReady || intro || introLoading) return;
-  requestMobileFullscreen();
   if (introSeen || debugMaps || query.has('map')) {
     startGame();
-    return;
+  } else {
+    introSeen = true;
+    playIntro();
   }
-  introSeen = true;
-  playIntro();
+  // requestFullscreen consumes transient user activation. Start/resume audio
+  // first while the menu click still grants it on iOS Safari.
+  requestMobileFullscreen();
 }
 
 async function playIntro() {
