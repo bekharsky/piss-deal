@@ -52,9 +52,8 @@ const MOVE_KEYS = [...RUNNER_DODGE_KEYS, 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyS']
 const keys = new Set();
 const coarsePointer = window.matchMedia('(pointer: coarse)').matches;
 let usingTouchControls = coarsePointer;
-// Mobile Safari needs a fresh user gesture to start Web Audio. Require the
-// sound button tap each page load instead of showing an enabled-but-locked state.
-let soundEnabled = !coarsePointer;
+// Let Play unlock audio directly on touch devices; desktop keeps its saved choice.
+let soundEnabled = true;
 if (!coarsePointer) {
   try { soundEnabled = localStorage.getItem('golden-blast-sound') !== 'false'; }
   catch { /* Settings still work when browser storage is unavailable. */ }
