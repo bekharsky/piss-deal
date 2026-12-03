@@ -34,6 +34,10 @@ export function createRunnerTraffic(root, name, { riderKinds = ['bike', 'scooter
     if (isCameo(kind)) cameoAppearance.set(template, materials);
     templates.set(`${color} ${kind}`, template);
     templateRoot.add(template);
+    if (isCameo(kind)) {
+      template.updateMatrixWorld(true);
+      template.userData.speechTop = new THREE.Box3().setFromObject(template).max.y;
+    }
   }
   const pose = {};
   for (const kind of riderKinds) for (const color of isCameo(kind) ? ['cameo'] : kind === 'goose' ? ['goose'] : TRAFFIC_COLORS) addTemplate(kind, color);
@@ -113,6 +117,7 @@ export function createRunnerTraffic(root, name, { riderKinds = ['bike', 'scooter
         object.rotation.y = agent.heading ?? (agent.crossing ? Math.sign(agent.vx) * Math.PI / 2 : 0);
       }
       const variant = object.children[0];
+      if (cameo) agent.speechTop = variant.userData.speechTop;
       if (agent.kind === 'tram' && tramRoute) for (const part of variant.children) {
         const offset = part.userData.tramOffset;
         if (offset === undefined) continue;

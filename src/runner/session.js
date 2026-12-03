@@ -34,16 +34,17 @@ export function createRunnerSession({
   onProgress, onFinish,
 }) {
   let run = createRunnerRun(), lastPresented = 0, lastHitStop = 0;
-  let course = null, lateMedkit = false, placedMedkits = [], aimYaw = 0;
+  let course = null, placePickups = true, lateMedkit = false, placedMedkits = [], aimYaw = 0;
   const steering = createLaneSteering(direction => run.dodge(direction));
 
-  function start(definition) {
+  function start(definition, { random = definition.random, pickups = true } = {}) {
     placedMedkits = [];
-    run = createRunnerRun({ ...definition, medkitSites: placedMedkits });
+    run = createRunnerRun({ ...definition, random, medkitSites: placedMedkits });
     course = definition;
+    placePickups = pickups;
     lateMedkit = false;
     aimYaw = 0;
-    placedMedkits.push(...placeRunnerMedkits(run, course));
+    if (placePickups) placedMedkits.push(...placeRunnerMedkits(run, course));
     medkits.reset(player, placedMedkits);
     player.invulnerable = 0;
     steering.reset();
@@ -51,11 +52,11 @@ export function createRunnerSession({
     present();
   }
 
-  function present() {
+  function present(viewPosition = cameraRig.camera?.position) {
     if (lastPresented === run.state.elapsed && lastHitStop === run.state.hitStop) return;
     lastPresented = run.state.elapsed;
     lastHitStop = run.state.hitStop;
-    world.updateRunner(run.state, cameraRig.camera?.position);
+    world.updateRunner(run.state, viewPosition);
     if (course?.rearTramChance) seagulls.updateTramWarning(run.state.elapsed, run.state.traffic.find(agent => agent.rear), run.state.x);
     // Update the reward and HUD after simulation and spray, once per frame.
     onProgress(run.state.distance / run.length, run.state.traffic);
@@ -95,7 +96,7 @@ export function createRunnerSession({
     if (!isPlaying()) return;
     onSpray(dt, firing, state.traffic);
     player.tapTimer = Math.max(0, player.tapTimer - dt);
-    if (!lateMedkit && state.elapsed >= 35) {
+    if (placePickups && !lateMedkit && state.elapsed >= 35) {
       lateMedkit = true;
       const kit = runnerMedkit(run, course, Math.max(run.length * .58, state.distance + 45), run.length * .91, placedMedkits);
       if (kit) {

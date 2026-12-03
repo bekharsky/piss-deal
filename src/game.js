@@ -1,6 +1,6 @@
-import { balanceSpeech } from './ui/speech-layout.js';
 import { arenaBalance, OPENING_GOOSE_RADIUS, placeArenaBonuses, placeArenaPatrols, placeOpeningGeese, routeAhead, sendRouteInterceptors, spreadArenaPoints } from './arena/arena-layout.js';
 import { bindShareButtons } from './ui/share.js';
+import { createCameoSpeech } from './ui/cameo-speech.js';
 import * as THREE from 'three';
 import { createHero, animateHero, animateSkating, HERO_HEIGHT, HERO_BASE_HEIGHT } from './actors/hero.js';
 import { loadHero } from './models/hero-loader.js';
@@ -39,6 +39,7 @@ import { createSeagulls } from './actors/seagulls.js';
 import { createSprayAim } from './combat/spray-aim.js';
 import { createLeaderboard } from './ui/leaderboard.js';
 import { createVictoryFlight } from './cinematics/victory-flight.js';
+import { createPromoReplay } from './cinematics/promo-replay.js';
 import { calculateDistrictScore, districtPaceSeconds } from './campaign/campaign-score.js';
 import { mountHolidayScreens } from './ui/screen-ui.js';
 import { createGameAudio } from './audio/game-audio.js';
@@ -64,7 +65,6 @@ const { blip } = gameAudio;
 const canvas = document.querySelector('#game');
 mountHolidayScreens(document);
 const gameShell = document.querySelector('.game-shell');
-preventGameZoom(document);
 const status = document.querySelector('#load-status');
 const startScreen = document.querySelector('#start-screen');
 const leaderboardScreen = document.querySelector('#leaderboard-screen');
@@ -92,7 +92,6 @@ const healthProgressArc = document.querySelector('#health-progress-arc');
 const sleighProgress = document.querySelector('#sleigh-progress');
 const introOverlay = document.querySelector('#sleigh-intro');
 const skipIntro = document.querySelector('#skip-intro');
-const cameoSpeechTemplate = document.querySelector('#cameo-speech');
 const cameoSpeeches = new Map();
 const cameoSpeechPoint = new THREE.Vector3();
 const CAMEO_LINES = [
@@ -105,38 +104,7 @@ const CAMEO_LINES = [
   'We’ll review the matter in due course',
   'We’ll consider the appropriate steps',
 ];
-const cameoBubbles = CAMEO_LINES.map(line => {
-  const bubble = cameoSpeechTemplate.content.firstElementChild.cloneNode(true);
-  bubble.setAttribute('aria-label', line);
-  cameoSpeechTemplate.before(bubble);
-  return { line, bubble, halfWidth: 0, height: 0 };
-});
-const speechMeasure = document.createElement('canvas').getContext('2d');
 let nextLine = 0;
-
-function prepareCameoSpeech(width) {
-  const style = getComputedStyle(cameoBubbles[0].bubble);
-  const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-  const limit = Math.max(1, Math.min(parseFloat(style.getPropertyValue('--speech-width')),
-    width - parseFloat(style.getPropertyValue('--speech-margin'))));
-  speechMeasure.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
-  const measure = text => speechMeasure.measureText(text).width;
-  for (const entry of cameoBubbles) {
-    const rows = balanceSpeech(entry.line, Math.max(1, limit - padding - 1), measure);
-    const bubbleWidth = Math.min(limit, Math.ceil(Math.max(...rows.map(measure)) + padding + 1));
-    entry.bubble.style.width = `${bubbleWidth}px`;
-    entry.halfWidth = bubbleWidth / 2;
-    entry.bubble.replaceChildren(...rows.map(text => {
-      const row = document.createElement('span');
-      row.textContent = text;
-      return row;
-    }));
-    const wasHidden = entry.bubble.hidden;
-    entry.bubble.hidden = false;
-    entry.height = Math.ceil(entry.bubble.getBoundingClientRect().height);
-    entry.bubble.hidden = wasHidden;
-  }
-}
 const sprayButton = document.querySelector('#mobile-fire');
 const sprayZone = document.querySelector('#spray-zone');
 const pauseDialog = document.querySelector('#pause-dialog');
@@ -144,8 +112,23 @@ const startOver = document.querySelector('#start-over');
 const soundButtons = document.querySelectorAll('[data-toggle-sound]');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const query = new URLSearchParams(window.location.search);
-const debugMaps = query.get('debug') === 'maps';
-const autoPlayOutro = import.meta.env.DEV && query.get('demo') === 'victory';
+const promoReplay = query.has('promo') ? createPromoReplay(gameShell, query, {
+  canStart: () => renderingReady,
+  onStart(take) {
+    itinerary = mapOrder(take.map);
+    gameTime = 0;
+    startGame();
+    frameClock.reset();
+  },
+  onIdle() { gameAudio.setSpraying(false); },
+}) : null;
+if (promoReplay) {
+  startScreen.classList.add('hidden');
+  canvas.removeAttribute('tabindex');
+  canvas.setAttribute('aria-label', 'Promo take preview');
+} else preventGameZoom(document);
+const debugMaps = !promoReplay && query.get('debug') === 'maps';
+const autoPlayOutro = !promoReplay && import.meta.env.DEV && query.get('demo') === 'victory';
 const mouseSupported = window.matchMedia('(any-pointer: fine)').matches;
 const aimRay = new THREE.Raycaster();
 const aimScreen = new THREE.Vector2();
@@ -158,7 +141,7 @@ const aimVisibility = { allowOutsideOrigin: true };
 const sprayReticle = document.querySelector('#spray-reticle');
 const reticleCharge = document.querySelector('#reticle-charge');
 let sprayCharge = 0, shownReticleCharge = -1;
-const mouseAim = createMouseAim({ canvas, onAim: updateMouseAim });
+const mouseAim = promoReplay ? null : createMouseAim({ canvas, onAim: updateMouseAim });
 const touchControls = createTouchControls({
   zone: document.querySelector('#joystick-zone'),
   stick: document.querySelector('#joystick'),
@@ -187,6 +170,7 @@ renderer.toneMappingExposure = 1.12;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#7c929f');
 scene.fog = new THREE.Fog('#7c929f', 40, 100);
+const cameoBubbles = createCameoSpeech(scene, CAMEO_LINES);
 let itinerary = mapOrder(query.get('map'));
 const PLAYER_COLLISION_RADIUS = .28 * HERO_SCALE;
 const world = createMapManager(scene, maps, PLAYER_COLLISION_RADIUS);
@@ -223,7 +207,8 @@ scene.add(keyLight);
 const weather = createWeather(scene, skyLight, keyLight, { compact: coarsePointer || reducedMotion.matches });
 const previewWeather = query.get('weather');
 function setDistrictWeather() {
-  const kind = ['clear', 'rain', 'snow'].includes(previewWeather) ? previewWeather : chooseWeather(Math.random());
+  const override = promoReplay?.take?.weather ?? previewWeather;
+  const kind = ['clear', 'rain', 'snow'].includes(override) ? override : chooseWeather(Math.random());
   weather.enter(kind, world.root, world.mode === 'runner' ? RUNNER_FOG_LIMIT : undefined);
 }
 setDistrictWeather();
@@ -293,6 +278,7 @@ function hitEnemy(enemy, direction, impact) {
     }
     return;
   }
+  if (enemy.kind === 'goose') promoReplay?.recordHit(impact);
   enemy.hp -= impact.damage;
   enemy.hit = 0.18;
   world.move(enemy, direction.x * impact.knockback, direction.z * impact.knockback, enemy.size);
@@ -438,7 +424,7 @@ const runnerSession = createRunnerSession({
 });
 const runnerInput = bindRunnerInput({
   canvas,
-  canInteract: () => playing && isRunner() && !pauseDialog.open && !gameInterlude(),
+  canInteract: () => !promoReplay && playing && isRunner() && !pauseDialog.open && !gameInterlude(),
   dodge: direction => runnerSession.dodge(direction),
 });
 
@@ -478,7 +464,7 @@ async function prepareGraphics(root = scene) {
 
 function updateCameoSpeech() {
   if (!playing || pauseDialog.open || gameInterlude()) {
-    for (const { entry } of cameoSpeeches.values()) entry.bubble.hidden = true;
+    for (const { entry } of cameoSpeeches.values()) entry.sprite.visible = false;
     return;
   }
   const runner = isRunner();
@@ -490,7 +476,7 @@ function updateCameoSpeech() {
 
   for (const [actor, speech] of cameoSpeeches) {
     if (!actor.alive || (runner ? actor !== runnerGuest : actor.approaches === 0)) {
-      speech.entry.bubble.hidden = true;
+      speech.entry.sprite.visible = false;
       cameoSpeeches.delete(actor);
     }
   }
@@ -499,7 +485,7 @@ function updateCameoSpeech() {
     const previous = cameoSpeeches.get(actor);
     if (previous && previous.approach === actor.approaches) continue;
     if (!runner && (!inEncounter(actor) || actor.fleeing || gameTime < actor.nextSpeechAt)) continue;
-    if (previous) previous.entry.bubble.hidden = true;
+    if (previous) previous.entry.sprite.visible = false;
     const active = new Set([...cameoSpeeches.values()].filter(speech => speech !== previous).map(speech => speech.entry));
     while (active.has(cameoBubbles[nextLine])) nextLine = (nextLine + 1) % cameoBubbles.length;
     const entry = cameoBubbles[nextLine];
@@ -507,23 +493,23 @@ function updateCameoSpeech() {
     cameoSpeeches.set(actor, { entry, approach: actor.approaches, start: null });
   }
   if (!cameoSpeeches.size) return;
-  const w = viewWidth, h = viewHeight;
   for (const [actor, speech] of cameoSpeeches) {
-    const { bubble, halfWidth } = speech.entry;
+    const { sprite } = speech.entry;
     const canFinishLine = speech.start !== null && actor.phase === 'lookout';
     if ((!runner && (actor.fleeing || (!inEncounter(actor) && !canFinishLine)))
       || (speech.start !== null && gameTime - speech.start >= 4)) {
-      bubble.hidden = true;
+      sprite.visible = false;
       continue;
     }
-    cameoSpeechPoint.set(actor.x, 3.3, actor.z);
+    const speechTop = (actor.speechTop ?? 3.4) + .3;
+    cameoSpeechPoint.set(actor.x, speechTop, actor.z);
     if (!runner && !world.lineClear3D(camera.position, cameoSpeechPoint, .05, { allowOutsideOrigin: true })) {
-      bubble.hidden = true;
+      sprite.visible = false;
       continue;
     }
     cameoSpeechPoint.project(camera);
     const { x, y, z } = cameoSpeechPoint;
-    if (Math.abs(x) >= 1 || Math.abs(y) >= 1 || Math.abs(z) >= 1) { bubble.hidden = true; continue; }
+    if (Math.abs(x) >= 1 || Math.abs(y) >= 1 || Math.abs(z) >= 1) { sprite.visible = false; continue; }
 
     // Off-screen time shouldn't use up a line before the player sees it.
     if (speech.start === null) {
@@ -531,26 +517,14 @@ function updateCameoSpeech() {
       gameAudio.chatter(CAMEO_KINDS.indexOf(actor.kind));
       if (!runner) actor.nextSpeechAt = gameTime + 6 + 2 * CAMEO_KINDS.indexOf(actor.kind) / (CAMEO_KINDS.length - 1);
     }
-    bubble.hidden = false;
-    const screenX = (x + 1) * w / 2, screenY = (1 - y) * h / 2;
-    const inset = Math.min(halfWidth + 8, Math.max(0, w / 2 - 4));
-    const bubbleX = THREE.MathUtils.clamp(screenX, inset, w - inset);
-    const safeEdge = Math.min(12, h / 4), bubbleHeight = speech.entry.height;
-    const canSitAbove = screenY - 10 - bubbleHeight >= safeEdge;
-    const canSitBelow = screenY + 10 + bubbleHeight <= h - safeEdge;
-    const belowSpeaker = !canSitAbove && (canSitBelow || screenY < h / 2);
-    const minY = belowSpeaker ? safeEdge : safeEdge + bubbleHeight;
-    const maxY = belowSpeaker ? h - safeEdge - bubbleHeight : h - safeEdge;
-    const bubbleY = THREE.MathUtils.clamp(screenY + (belowSpeaker ? 10 : -10), minY, maxY);
-    bubble.classList.toggle('below-speaker', belowSpeaker);
-    bubble.style.transform = `translate3d(${bubbleX}px, ${bubbleY}px, 0) translate(-50%, ${belowSpeaker ? '0' : '-100%'})`;
-    bubble.style.setProperty('--speech-tail-x', `${screenX - bubbleX}px`);
+    sprite.visible = true;
+    sprite.position.set(actor.x, speechTop, actor.z);
   }
 }
 
 function syncLevelUI() {
   const runner = isRunner();
-  for (const { entry } of cameoSpeeches.values()) entry.bubble.hidden = true;
+  for (const { entry } of cameoSpeeches.values()) entry.sprite.visible = false;
   cameoSpeeches.clear();
   gameShell.classList.toggle('runner-mode', runner);
   document.querySelector('#joystick-zone').setAttribute('aria-label', runner ? 'Left/right to dodge; up to accelerate, down to brake' : 'Drag to move');
@@ -615,7 +589,6 @@ async function loadModels() {
     enemyPrograms.add(createEnemy('goose', 1).root);
     scene.add(enemyPrograms);
     await document.fonts.load('650 15px Inter');
-    prepareCameoSpeech(viewWidth);
     status.textContent = 'Preparing the graphics…';
     await sleighAssembly.prepare(renderer);
     await victoryFlight.prepare(renderer);
@@ -637,17 +610,19 @@ async function loadModels() {
     const initialButton = debugMaps ? startScreen.querySelector('[data-debug-map]') : startButton;
     if (!pauseDialog.open && [document.body, canvas].includes(document.activeElement)) initialButton.focus({ preventScroll: true });
     if (autoPlayOutro) showVictoryPreview();
+    promoReplay?.ready();
     window.dispatchEvent(new Event('game:ready'));
   } catch (error) {
     console.error('Could not load game models:', error);
     status.textContent = 'Could not load the models. Check the connection, then refresh the page.';
+    promoReplay?.loadFailed();
     window.dispatchEvent(new CustomEvent('game:load-error', { detail: error }));
   }
 }
 
-function makeEnemy(point, { guard = false, berserk = false, arrival = null, grace = 0 } = {}) {
+function makeEnemy(point, { guard = false, berserk = false, arrival = null, grace = 0, random = Math.random } = {}) {
   const { x, z } = point;
-  const enemy = createEnemy('goose', arenaStrength);
+  const enemy = createEnemy('goose', arenaStrength, random);
   enemy.onTramHit = removeEnemyByTram;
   enemy.home = point;
   enemy.guardPost = guard;
@@ -671,7 +646,7 @@ function makeEnemy(point, { guard = false, berserk = false, arrival = null, grac
     enemy.root.scale.setScalar(.76);
   } else {
     enemy.root.position.set(x, 0, z);
-    enemy.root.rotation.y = Math.random() * Math.PI * 2;
+    enemy.root.rotation.y = random() * Math.PI * 2;
   }
   scene.add(enemy.root);
   enemies.push(enemy);
@@ -819,7 +794,7 @@ function enterDistrict({ index }) {
   sleighRouteOrigin = sleighWaypoint = null;
 
   setLevelProgress(0);
-  if (changedMap || !firstRound) setDistrictWeather();
+  if (promoReplay || changedMap || !firstRound) setDistrictWeather();
   firstRound = false;
   // Keep score and parts while resetting health, attacks, and map navigation.
   clearArena();
@@ -832,8 +807,11 @@ function enterDistrict({ index }) {
   seagulls.reset(player, isRunner(), { arrivalDelay: openingHarbor ? 6 : 0 });
   syncLevelUI();
   if (isRunner()) {
-    runnerReward.place(index, world.runner.length);
-    runnerSession.start(world.runner);
+    if (!promoReplay) runnerReward.place(index, world.runner.length);
+    runnerSession.start(world.runner, promoReplay ? { random: promoReplay.random, pickups: false } : undefined);
+  } else if (promoReplay) {
+    arenaEncounter = arenaBalance(arenaStrength);
+    promoReplay.stageArena(world, spawn => placePlayerAtSpawn(false, spawn), makeEnemy);
   } else {
     arenaEncounter = arenaBalance(arenaStrength);
     nextGooseIntercept = arenaEncounter.interceptInterval;
@@ -917,13 +895,13 @@ function showBite(enemy) {
 function updateMovement(dt, firing) {
   const runner = isRunner();
   const mouseFiring = isMouseFiring();
-  const heading = !runner && mouseAim.aiming && (mouseFiring || mouseAim.following) ? Math.atan2(aimOffset.x, aimOffset.z) : null;
+  const heading = !runner && mouseAim?.aiming && (mouseFiring || mouseAim.following) ? Math.atan2(aimOffset.x, aimOffset.z) : null;
   return movePlayer(player, world, {
-    keys, touch: touchControls.input, dt, firing, height: HERO_HEIGHT,
+    keys, touch: promoReplay?.movement ?? touchControls.input, dt, firing, height: HERO_HEIGHT,
     speedMultiplier: player.skateTimer > 0 ? SKATE_SPEED_MULTIPLIER : 1,
     cursorHeading: heading,
     shotHeading: !runner && mouseFiring ? heading : null,
-    steerWithMouse: !runner && mouseAim.following,
+    steerWithMouse: !runner && mouseAim?.following,
   });
 }
 
@@ -966,7 +944,7 @@ function updateMouseAim({ x, y }) {
 
 function syncMouseAim() {
   const enabled = mouseSupported && !usingTouchControls && playing && !pauseDialog.open && !gameInterlude();
-  mouseAim.setEnabled(enabled);
+  mouseAim?.setEnabled(enabled);
 }
 
 function update(dt) {
@@ -1011,7 +989,7 @@ function update(dt) {
   }
   if (isRunner()) { runnerSession.update(dt); return; }
   searchTime += dt;
-  replenishArenaBonuses();
+  if (!promoReplay) replenishArenaBonuses();
   arenaActors.length = 0;
   arenaActors.push(player);
   for (const enemy of enemies) if (!enemy.arrival) arenaActors.push(enemy);
@@ -1019,15 +997,17 @@ function update(dt) {
   world.update(dt, arenaActors);
   if (player.hp <= 0) { endGame(); return; }
 
-  const firing = keys.has('Space') || keys.has('Fire') || touchControls.input.firing || player.tapTimer > 0;
+  const firing = promoReplay?.firing ?? (keys.has('Space') || keys.has('Fire') || touchControls.input.firing || player.tapTimer > 0);
   const oldX = player.x, oldZ = player.z;
   const moving = updateMovement(dt, firing);
 
   player.root.position.set(player.x, 0, player.z);
   arenaCameos.update(dt, player, camera.position);
-  if (sleighCache.update(gameTime, player, reducedMotion.matches)) { collectSleighPart(); return; }
-  updateSleighRoute();
-  reinforceGeese();
+  if (!promoReplay) {
+    if (sleighCache.update(gameTime, player, reducedMotion.matches)) { collectSleighPart(); return; }
+    updateSleighRoute();
+    reinforceGeese();
+  }
   if (moving) player.runAngle = Math.atan2(player.x - oldX, player.z - oldZ) - player.heading;
   player.runBlend = THREE.MathUtils.damp(player.runBlend, moving ? 1 : 0, 18, dt);
   player.body.position.y = (Math.abs(Math.sin(player.runTime)) * 0.035 * player.runBlend + Math.sin(gameTime * 1.5) * 0.008 * (1 - player.runBlend)) * HERO_SCALE;
@@ -1196,10 +1176,10 @@ function collectMedkit(amount) {
   blip(740, .12);
 }
 
-function placePlayerAtSpawn(menuPreview = false) {
-  player.x = world.spawn.x;
-  player.z = world.spawn.z;
-  player.heading = world.spawn.heading ?? Math.PI;
+function placePlayerAtSpawn(menuPreview = false, spawn = world.spawn) {
+  player.x = spawn.x;
+  player.z = spawn.z;
+  player.heading = spawn.heading ?? Math.PI;
   player.dx = Math.sin(player.heading);
   player.dz = Math.cos(player.heading);
   player.targetHeading = player.heading;
@@ -1310,11 +1290,11 @@ function startGame({ transition = false } = {}) {
   if (transition) transitionToDistrict(0);
   else enterDistrict({ index: 0 });
   playing = true;
-  touchControls.setEnabled(!mapTransition.active);
+  touchControls.setEnabled(!promoReplay && !mapTransition.active);
   startScreen.classList.add('hidden');
   leaderboardScreen.classList.add('hidden');
   keys.clear();
-  canvas.focus({ preventScroll: true });
+  if (!promoReplay) canvas.focus({ preventScroll: true });
   syncMouseAim();
 }
 
@@ -1429,6 +1409,10 @@ function showFinalLeaderboard(title = 'HIGH SCORES') {
 }
 
 function endGame(won = false, { crashed = false } = {}) {
+  if (promoReplay) {
+    promoReplay.finish(crashed ? 'Take ended at a collision' : 'Take ended early');
+    return;
+  }
   stopVictoryCelebration();
   updateScore();
   playing = false;
@@ -1463,14 +1447,13 @@ function resize() {
   cameraRig.resize(width, height, window.matchMedia('(pointer: coarse)').matches);
   radarSleigh.resize();
   if (!playing && !startScreen.classList.contains('hidden')) frameMenuPreview();
-  prepareCameoSpeech(width);
   sleighAssembly.resize(width, height);
   victoryFlight.resize(width, height, renderer.getPixelRatio());
   intro?.resize(width, height);
 }
 
 function updateSprayReticle() {
-  const visible = playing && mouseSupported && !usingTouchControls && !pauseDialog.open
+  const visible = !promoReplay && playing && mouseSupported && !usingTouchControls && !pauseDialog.open
     && !gameInterlude() && mouseAim.overPlayfield;
   if (visible === sprayReticle.hasAttribute('hidden')) {
     sprayReticle.toggleAttribute('hidden', !visible);
@@ -1494,22 +1477,28 @@ function animate(now) {
     return;
   }
   const dt = frameClock.advance(now, step => {
+    if (promoReplay) {
+      if (!promoReplay.running) return false;
+      promoReplay.beforeStep(player, runnerSession.dodge);
+    }
     update(step);
-    return !pauseDialog.open && renderingReady;
+    promoReplay?.afterStep(step);
+    return !pauseDialog.open && renderingReady && (!promoReplay || promoReplay.running);
   });
   if (!renderingReady) return;
+  const view = promoReplay?.frame(player, camera.aspect) ?? camera;
   updateSprayReticle();
   const skating = !isRunner() && player.skateBlend > .3;
   gameAudio.update({
-    playing: playing && !pauseDialog.open && !gameInterlude(),
+    playing: playing && !pauseDialog.open && !gameInterlude() && (!promoReplay || promoReplay.running),
     cinematic: !pauseDialog.open && (!!intro || victoryFlight.active),
     moving: Math.abs(player.moveSpeed) > .35,
     skating,
     phase: player.runTime * (skating ? .32 : 1),
   });
-  if (isRunner()) runnerSession.present();
+  if (isRunner()) runnerSession.present(view.position);
   if (!pauseDialog.open && !gameInterlude() && !victoryFlight.visible) weather.update(dt, isRunner() ? runnerSession.state.distance : 0);
-  if (player.model && !sleighAssembly.active && !intro && !victoryFlight.visible) world.updateVisibility(camera, player.root, HERO_HEIGHT, dt);
+  if (player.model && !sleighAssembly.active && !intro && !victoryFlight.visible) world.updateVisibility(view, player.root, HERO_HEIGHT, dt);
   updateSleighRadar(dt);
   radarSleigh.update(dt, playing && !pauseDialog.open && !gameInterlude());
   if (intro) intro.render(renderer);
@@ -1517,7 +1506,7 @@ function animate(now) {
   else if (victoryFlight.visible) renderer.render(scene, victoryFlight.camera);
   else if (mapTransition.active) {
     transitionRenderer.render(scene, camera, mapTransition.progress, reducedMotion.matches);
-  } else renderer.render(scene, camera);
+  } else renderer.render(scene, view);
   updateBoostHud();
   updateCameoSpeech();
 }
@@ -1531,10 +1520,10 @@ function beginSpray(mouse = false) {
 }
 
 function resetInput() {
-  mouseInput.reset();
+  mouseInput?.reset();
   runnerInput.reset();
   runnerSession.resetInput();
-  mouseAim.resetSteering();
+  mouseAim?.resetSteering();
   keys.clear();
   touchControls.reset();
   sprayButton.classList.remove('auto-aim');
@@ -1549,7 +1538,7 @@ function resetInput() {
 }
 
 function pauseGame() {
-  if (!playing || pauseDialog.open || runnerCrash > 0) return;
+  if (promoReplay || !playing || pauseDialog.open || runnerCrash > 0) return;
   resetInput();
   pauseDialog.showModal();
   syncMouseAim();
@@ -1567,6 +1556,10 @@ pauseDialog.querySelector('form').addEventListener('submit', event => {
 });
 
 window.addEventListener('keydown', (event) => {
+  if (promoReplay) {
+    if (event.code === 'Escape' && !event.repeat) promoReplay.togglePanel();
+    return;
+  }
   if (intro) {
     if (event.code === 'Escape') {
       event.preventDefault();
@@ -1615,7 +1608,7 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 window.addEventListener('resize', resize);
-const mouseInput = bindGameInput({
+const mouseInput = promoReplay ? null : bindGameInput({
   canvas,
   movementZone: document.querySelector('#joystick-zone'),
   movementHandle: document.querySelector('.joystick-hint'),

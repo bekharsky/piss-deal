@@ -24,9 +24,9 @@ export function loadEnemyModels() {
   template = { model, scale, centre, variants };
 }
 
-export function createEnemy(kind, level) {
+export function createEnemy(kind, level, random = Math.random) {
   const hp = enemyHealth(kind, level);
-  const berserk = kind === 'goose' && Math.random() < .14;
+  const berserk = kind === 'goose' && random() < .14;
   const model = clone(template.model);
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -39,10 +39,10 @@ export function createEnemy(kind, level) {
   model.position.sub(template.centre);
   return {
     root, body, model, kind, mesh,
-    goose: gooseRig(model), gait: Math.random() * Math.PI * 2,
+    goose: gooseRig(model), gait: random() * Math.PI * 2,
     size: .47, hitHeight: .6 * template.scale, hp,
-    speed: .88 + Math.random() * .14 + Math.min(level, 12) * .045, berserk,
-    hit: 0, tint, attack: Math.random() * .3, alive: true,
+    speed: .88 + random() * .14 + Math.min(level, 12) * .045, berserk,
+    hit: 0, tint, attack: random() * .3, alive: true,
   };
 }
 
