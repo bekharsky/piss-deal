@@ -6,6 +6,7 @@ import { createJoulupukki } from '../models/joulupukki.js';
 import { createSceneryModel } from '../maps/scenery-model.js';
 import { createBurstEffects } from '../combat/burst-effects.js';
 import { disposeObject } from '../world/dispose.js';
+import { animateHero } from '../actors/hero.js';
 
 const { lerp, smoothstep } = THREE.MathUtils;
 const APPROACH = 2.25, IMPACT = 4.18, BREAK = 4.8;
@@ -227,7 +228,7 @@ function lightCity(scene) {
   scene.add(flood, flood.target);
 }
 
-export function createSleighIntro(overlay, { reducedMotion, onImpact, onFlight, onBreak, heroModel, sleighParts }) {
+export function createSleighIntro(overlay, { reducedMotion, onImpact, onFlight, onBreak, heroModel, sleighParts, teaser = false }) {
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2('#283956', .006);
   const camera = new THREE.PerspectiveCamera(52, 1, .2, 520);
@@ -271,6 +272,16 @@ export function createSleighIntro(overlay, { reducedMotion, onImpact, onFlight, 
   witnessHero.rotation.y = Math.atan2(1.5, -26.2);
   witnessHero.scale.copy(heroModel.scale);
   const witnessHeadBone = addWitnessHeadBone(witnessHero);
+  const witnessRig = teaser ? {
+    legs: [0, 1].map(side => {
+      const ankle = witnessHero.getObjectByName(`ankle-${side}`);
+      return {
+        hip: witnessHero.getObjectByName(`hip-${side}`),
+        knee: witnessHero.getObjectByName(`knee-${side}`),
+        ankle, skate: ankle.children[0], phaseOffset: side * Math.PI,
+      };
+    }),
+  } : null;
   witnessScene.add(witnessHero);
   const witnessHeroKey = new THREE.SpotLight('#ffe8d7', 110, 16, .48, .75);
   witnessHeroKey.position.set(witnessHero.position.x + 4.5, witnessHero.position.y + 6.6, witnessHero.position.z + 2.8);
@@ -329,8 +340,10 @@ export function createSleighIntro(overlay, { reducedMotion, onImpact, onFlight, 
   sleigh.add(wind);
 
   let elapsed = 0;
-  const witnessStart = reducedMotion ? 3.65 : (BREAK + 1.6) / FLIGHT_RATE;
-  const witnessDuration = reducedMotion ? 3.6 : 4.8;
+  const abbreviatedFlight = reducedMotion && !teaser;
+  const flightRate = teaser ? .85 : FLIGHT_RATE;
+  const witnessStart = teaser ? 7.5 : abbreviatedFlight ? 3.65 : (BREAK + 1.6) / flightRate;
+  const witnessDuration = teaser ? 3 : reducedMotion ? 3.6 : 4.8;
   const duration = witnessStart + witnessDuration;
   const color = new THREE.Color('#ffbf73');
   const target = new THREE.Vector3();
@@ -367,6 +380,12 @@ export function createSleighIntro(overlay, { reducedMotion, onImpact, onFlight, 
 
   function pose(time) {
     const { pullBack, scatter, turbulence } = poseSleigh(time);
+    for (let i = 0; i < pieces.length; i++) {
+      const { pivot, center, velocity, materials } = pieces[i];
+      pivot.position.set(center.x + velocity[0] * scatter, center.y + velocity[1] * scatter - 1.04 * scatter ** 2, center.z + velocity[2] * scatter);
+      pivot.rotation.set((i % 2 ? 1 : -1) * scatter * (1.2 + i * .24), scatter * (1.7 - i * .58), scatter * (.9 - i * .35));
+      fadeModel(pivot, materials, 1 - smoothstep(scatter, 2.03 + i * .12, 3.2 + i * .115));
+    }
     const close = smoothstep(time, 1.25, 3.35);
     const { x, y, z } = sleigh.position;
     const portrait = camera.aspect < .8;
@@ -377,6 +396,10 @@ export function createSleighIntro(overlay, { reducedMotion, onImpact, onFlight, 
     target.set(lerp(-6 + x * .26, x, close) + pullBack * 2.5,
       lerp(13.8, y + 1.7, close) - pullBack * 6.8,
       lerp(-29, z, close) - pullBack * 4.5);
+    if (teaser && scatter > 0) {
+      pieces[0].pivot.getWorldPosition(witnessLookTarget);
+      target.lerp(witnessLookTarget, .72 * smoothstep(scatter, .35, 1.85));
+    }
     camera.lookAt(target);
     if (!reducedMotion) camera.rotateZ(.072 * Math.sin(time * 26) * turbulence * (1 - smoothstep(time, 4.5, 5.25)));
 
@@ -397,12 +420,6 @@ export function createSleighIntro(overlay, { reducedMotion, onImpact, onFlight, 
     });
     fadeModel(rider.root, riderMaterials, 1 - smoothstep(scatter, 1.65, 3.08));
 
-    for (let i = 0; i < pieces.length; i++) {
-      const { pivot, center, velocity, materials } = pieces[i];
-      pivot.position.set(center.x + velocity[0] * scatter, center.y + velocity[1] * scatter - 1.04 * scatter ** 2, center.z + velocity[2] * scatter);
-      pivot.rotation.set((i % 2 ? 1 : -1) * scatter * (1.2 + i * .24), scatter * (1.7 - i * .58), scatter * (.9 - i * .35));
-      fadeModel(pivot, materials, 1 - smoothstep(scatter, 2.03 + i * .12, 3.2 + i * .115));
-    }
     sparks.visible = scatter > 0 && scatter < 3.6;
     if (sparks.visible) {
       for (let i = 0; i < pieces.length; i++) {
@@ -444,10 +461,20 @@ export function createSleighIntro(overlay, { reducedMotion, onImpact, onFlight, 
         -12 + center.z + velocity[2] * scatter,
       );
       pivot.rotation.set((i % 2 ? 1 : -1) * scatter * (1.2 + i * .24), scatter * (1.7 - i * .58), scatter * (.9 - i * .35));
-      fadeModel(pivot, materials, opacity);
+      if (teaser && i === 0) {
+        const fall = Math.min(1, time / 2.95);
+        pivot.position.set(lerp(-5.4, -2, fall), lerp(15.6, 2.8, fall ** 1.55), lerp(-19, 3, fall));
+      }
+      fadeModel(pivot, materials, teaser && i === 0 ? 1 : opacity);
       witnessLookTarget.add(pivot.position);
     }
     witnessLookTarget.multiplyScalar(1 / witnessPieces.length);
+    if (witnessRig) {
+      const commit = smoothstep(time, 1.85, 2.9);
+      witnessLookTarget.y = lerp(witnessLookTarget.y, 1.1, smoothstep(time, 1.55, 2.32));
+      witnessHero.position.z = 7 - 1.8 * commit;
+      animateHero(witnessRig, Math.max(0, time - 1.85) * 9.5, .76 * smoothstep(time, 1.85, 2.12));
+    }
 
     if (witnessHeadBone) {
       witnessHeadPosition.set(
@@ -478,6 +505,15 @@ export function createSleighIntro(overlay, { reducedMotion, onImpact, onFlight, 
   frameWitnessCamera(0);
 
   return {
+    prepare(renderer) {
+      return Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(witnessScene, witnessCamera)]);
+    },
+    reset() {
+      elapsed = 0;
+      impactSparks.clear();
+      witnessHeadBone?.rotation.set(0, 0, 0);
+      frameWitnessCamera(0);
+    },
     resize(width, height) {
       camera.aspect = width / height;
       camera.fov = camera.aspect < .8 ? 57 : 52;
@@ -492,24 +528,24 @@ export function createSleighIntro(overlay, { reducedMotion, onImpact, onFlight, 
       const last = elapsed;
       elapsed += dt;
       const witnessTime = elapsed - witnessStart;
-      const time = reducedMotion ? (elapsed < REDUCED_CUT ? 3.68 : 5.87) : elapsed * FLIGHT_RATE;
+      const time = abbreviatedFlight ? (elapsed < REDUCED_CUT ? 3.68 : 5.87) : elapsed * flightRate;
       if (witnessTime < 0) pose(time);
       else {
         poseWitness(witnessTime, dt);
         frameWitnessCamera(witnessTime);
       }
       const crossed = at => last < at && elapsed >= at;
-      if (!reducedMotion && crossed(APPROACH / FLIGHT_RATE)) onFlight?.();
-      if (crossed(reducedMotion ? REDUCED_CUT : IMPACT / FLIGHT_RATE)) {
+      if (!abbreviatedFlight && crossed(APPROACH / flightRate)) onFlight?.();
+      if (crossed(abbreviatedFlight ? REDUCED_CUT : IMPACT / flightRate)) {
         if (!reducedMotion) impactSparks.burst(droneContact.x, droneContact.y, droneContact.z, '#ffb963', 24, null, 1.75);
         onImpact?.();
       }
       if (!reducedMotion && time >= IMPACT && time < IMPACT + 1) impactSparks.update(dt);
-      if (crossed(reducedMotion ? REDUCED_CUT + .25 : BREAK / FLIGHT_RATE)) onBreak?.();
+      if (crossed(abbreviatedFlight ? REDUCED_CUT + .25 : BREAK / flightRate)) onBreak?.();
       const fadeIn = 1 - smoothstep(elapsed, 0, .75);
-      const fadeBetweenShots = smoothstep(witnessTime, -.72, 0) * (1 - smoothstep(witnessTime, 0, .66));
-      const fadeOut = smoothstep(elapsed, duration - .65, duration);
-      const cut = reducedMotion ? Math.max(0, 1 - Math.abs(elapsed - REDUCED_CUT) / .19) : 0;
+      const fadeBetweenShots = teaser ? 0 : smoothstep(witnessTime, -.72, 0) * (1 - smoothstep(witnessTime, 0, .66));
+      const fadeOut = teaser ? 0 : smoothstep(elapsed, duration - .65, duration);
+      const cut = abbreviatedFlight ? Math.max(0, 1 - Math.abs(elapsed - REDUCED_CUT) / .19) : 0;
       overlay.style.setProperty('--intro-shade', Math.max(fadeIn, fadeBetweenShots, fadeOut, cut).toFixed(3));
       return elapsed >= duration;
     },

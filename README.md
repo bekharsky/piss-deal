@@ -32,11 +32,22 @@ npm ci
 npm start
 ```
 
-Open [the local game](http://127.0.0.1:5173/). The [Debug Maps menu](http://127.0.0.1:5173/?debug=maps) opens the intro, any of the six maps, or the outro directly.
+Open [the local game](http://127.0.0.1:5173/).
 
 - `npm test` runs the test suite.
 - `npm run build` builds the static site into `dist/`.
 - `npm run preview` serves the production build locally.
+
+## Debug and promo previews
+
+| Preview | Published | Local |
+| --- | --- | --- |
+| Map picker, intro, and outro | [Debug Maps](https://piss-deal.online/?debug=maps) | [Debug Maps](http://127.0.0.1:5173/?debug=maps) |
+| 30-second teaser | [Play teaser](https://piss-deal.online/?teaser) | [Play teaser](http://127.0.0.1:5173/?teaser) |
+| Interactive radar preview | [Radar](https://piss-deal.online/radar.html) | [Radar](http://127.0.0.1:5173/radar.html) |
+| Scripted demo recordings | [Replay gallery](https://piss-deal.online/?promo) | [Replay gallery](http://127.0.0.1:5173/?promo) |
+
+[Teaser script and individual replay links](./docs/promo-teaser.md)
 
 The browser game uses JavaScript, Three.js, and Vite. Its code lives in [src/](./src/), with separate directories for maps, actors, combat, runner logic, cinematics, and UI. The online leaderboard runs on Cloudflare Workers. [Leaderboard setup](./worker/README.md) · [Development notes](./docs/gameplay-and-development-notes.md)
 

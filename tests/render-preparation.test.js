@@ -104,3 +104,18 @@ test('a detached district only compiles its materials using the live lights and 
   assert.equal(f.compilations[1].active, f.originalTarget);
   assert.deepEqual(f.uploads, [f.texture]);
 });
+
+test('delayed shadow casters are drawn offscreen without exposing them to the player', async () => {
+  const f = fixture();
+  const actor = new THREE.Group();
+  actor.visible = false;
+  actor.userData.prewarmShadow = true;
+  f.scene.add(actor);
+  const casters = [];
+  f.renderer.render = () => casters.push({ target: f.renderer.getRenderTarget(), visible: actor.visible });
+  await prepareScene(f.renderer, f.scene, f.camera);
+  assert.equal(casters.length, 2);
+  assert.equal(casters[0].visible, true);
+  assert.notEqual(casters[0].target, f.originalTarget);
+  assert.deepEqual(casters[1], { target: f.originalTarget, visible: false });
+});

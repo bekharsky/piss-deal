@@ -129,13 +129,13 @@ export function createVictoryFlight(scene, parts) {
   const fireworks = createFireworks();
   root.add(sleigh, fireworks.points);
   scene.add(root);
-  const target = new THREE.Vector3();
-  let elapsed = 0, reduced = false, revealed = false, witness = null;
+  const target = new THREE.Vector3(), closePosition = new THREE.Vector3(), closeTarget = new THREE.Vector3();
+  let elapsed = 0, flightStart = 0, reduced = false, revealed = false, witness = null;
   let onLaunch;
-  const revealTime = () => reduced ? REDUCED_REVEAL_TIME : REVEAL_TIME;
+  const revealTime = () => reduced && !flightStart ? REDUCED_REVEAL_TIME : REVEAL_TIME;
 
   function pose() {
-    const sceneTime = reduced
+    const sceneTime = reduced && !flightStart
       ? Math.min(elapsed, REDUCED_REVEAL_TIME) * (REVEAL_TIME / REDUCED_REVEAL_TIME)
       : elapsed;
     const rise = Math.min(5.75, Math.max(0, sceneTime - LAUNCH_TIME));
@@ -161,6 +161,14 @@ export function createVictoryFlight(scene, parts) {
       lerp(7.65, portrait ? 29 : 23, pullback));
     target.set(lerp(-2.4, 1.5, followSky) - 1.8 * Math.sin(Math.PI * pullback), lerp(2.1, 5.7, pullback) + 7.5 * followSky,
       lerp(5.6, -10.5, pullback) - 16.5 * followSky);
+    if (flightStart && !reduced) {
+      const close = 1 - smoothstep(elapsed - flightStart, .28, 1.55);
+      const { x, y, z } = sleigh.position;
+      closePosition.set(x - 6, y - 2, z + (portrait ? 12 : 9));
+      closeTarget.set(x, y + .7, z);
+      camera.position.lerp(closePosition, close);
+      target.lerp(closeTarget, close);
+    }
     camera.lookAt(target);
     fireworks.pose(sceneTime, reduced);
   }
@@ -170,8 +178,9 @@ export function createVictoryFlight(scene, parts) {
     prepare(renderer) { return renderer.compileAsync(root, camera, scene); },
     get visible() { return root.visible; },
     get active() { return root.visible && !revealed; },
-    start(hero, reducedMotion, onWhoosh) {
-      elapsed = 0;
+    start(hero, reducedMotion, onWhoosh, startAt = 0) {
+      elapsed = startAt;
+      flightStart = startAt;
       revealed = false;
       reduced = reducedMotion;
       witness = hero;
@@ -179,7 +188,7 @@ export function createVictoryFlight(scene, parts) {
       witness.body.position.set(0, 0, 0);
       witness.body.rotation.set(0, 0, 0);
       root.visible = true;
-      onLaunch = onWhoosh;
+      onLaunch = startAt ? null : onWhoosh;
       pose();
     },
     update(dt) {

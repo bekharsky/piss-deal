@@ -14,6 +14,7 @@ export function createBiteEffects(scene) {
   mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
   mesh.frustumCulled = false;
   mesh.count = 0;
+  mesh.userData.prewarm = true;
   scene.add(mesh);
   const particles = [];
   const dummy = new THREE.Object3D();

@@ -175,16 +175,26 @@ export function createSleighCache(scene, world, parts) {
   return {
     clear,
     get point() { return model ? root.position : null; },
-    place(point, index) {
+    place(point, index, { displayStand = true } = {}) {
       models.forEach((piece, position) => { piece.visible = position === index; });
       model = models[index];
       root.position.set(point.x, 0, point.z);
       root.visible = true;
+      base.visible = ring.visible = glow.visible = displayStand;
+    },
+    poseDroppedPart(time, dropping) {
+      if (!model) return;
+      const fall = dropping && time < .6 ? 2.3 * (1 - (time / .6) ** 2) : 0;
+      const bounce = dropping && time >= .6 && time < 1
+        ? Math.sin((time - .6) / .4 * Math.PI) * (1 - time) * .8 : 0;
+      const drift = dropping ? Math.max(0, 1 - time / 1.03) ** 2 : 0;
+      model.position.set(-.42 * drift, .53 + fall + bounce, -.95 * drift);
+      model.rotation.set(.16 + fall * .38, .55 + drift * 3.2, -.19 * fall);
     },
     update(time, player, reducedMotion) {
       if (!model) return false;
-      model.position.y = reducedMotion ? 1.12 : 1.12 + Math.sin(time * 2.4) * .14;
-      model.rotation.y = reducedMotion ? .55 : time * .9;
+      model.position.set(0, reducedMotion ? 1.12 : 1.12 + Math.sin(time * 2.4) * .14, 0);
+      model.rotation.set(0, reducedMotion ? .55 : time * .9, 0);
       ring.material.opacity = reducedMotion ? .8 : .7 + Math.sin(time * 3) * .23;
       glow.material.opacity = reducedMotion ? .7 : .68 + Math.sin(time * 2.2) * .12;
       const { x, z } = root.position;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fadingParticleMaterial, uploadParticleAttribute } from './fading-particles.js';
 
 // One bounded GPU batch and reusable particle storage, even when many enemies
 // die in the same frame. Each particle keeps its own colour and fade.
@@ -6,15 +7,7 @@ export function createBurstEffects(scene, capacity = 256) {
   const geometry = new THREE.SphereGeometry(1, 7, 6);
   const opacity = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute('particleOpacity', opacity);
-  const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
-  material.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float particleOpacity;\nvarying float vParticleOpacity;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvParticleOpacity = particleOpacity;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vParticleOpacity;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vParticleOpacity;');
-  };
+  const material = fadingParticleMaterial();
   const mesh = new THREE.InstancedMesh(geometry, material, capacity);
   mesh.name = 'golden-burst-effects';
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -23,12 +16,13 @@ export function createBurstEffects(scene, capacity = 256) {
   mesh.frustumCulled = false;
   mesh.count = 0;
   mesh.visible = false;
+  mesh.userData.prewarm = true;
   scene.add(mesh);
   const particles = Array.from({ length: capacity }, () => ({
     position: new THREE.Vector3(), velocity: new THREE.Vector3(), color: new THREE.Color(), radius: 0, life: 0,
   }));
   const dummy = new THREE.Object3D();
-  const uploads = [[mesh.instanceMatrix, 16], [mesh.instanceColor, 3], [opacity, 1]];
+  const uploads = [mesh.instanceMatrix, mesh.instanceColor, opacity];
   let count = 0, cursor = 0;
 
   function draw() {
@@ -44,11 +38,7 @@ export function createBurstEffects(scene, capacity = 256) {
       mesh.setColorAt(i, particle.color);
       opacity.setX(i, Math.max(0, particle.life / .6));
     }
-    for (const [attribute, components] of uploads) {
-      attribute.clearUpdateRanges();
-      attribute.addUpdateRange(0, count * components);
-      attribute.needsUpdate = true;
-    }
+    for (const attribute of uploads) uploadParticleAttribute(attribute, count);
   }
 
   return {

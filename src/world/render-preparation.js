@@ -6,7 +6,9 @@ export async function prepareScene(renderer, scene, camera, draw = () => rendere
   const target = new THREE.WebGLRenderTarget(1, 1);
   const previousTarget = renderer.getRenderTarget();
   const opaqueMaterials = new Set(), textures = new Set(), transmissionMeshes = [], prewarmMeshes = [];
+  const shadowCasters = [];
   root.traverse(node => {
+    if (node.userData.prewarmShadow && !node.visible) shadowCasters.push(node);
     if (!node.isMesh) return;
     if (node.userData.prewarm) prewarmMeshes.push([node, node.visible]);
     for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
@@ -39,6 +41,18 @@ export async function prepareScene(renderer, scene, camera, draw = () => rendere
       }
     }
     for (const texture of textures) renderer.initTexture(texture);
+    // Three creates depth programs on the first shadow draw, including for
+    // characters that enter later. Keep that draw off the visible canvas.
+    if (shadowCasters.length) {
+      try {
+        for (const caster of shadowCasters) caster.visible = true;
+        renderer.setRenderTarget(target);
+        renderer.render(scene, camera);
+      } finally {
+        for (const caster of shadowCasters) caster.visible = false;
+        renderer.setRenderTarget(previousTarget);
+      }
+    }
     // Prepare transmission targets and first-frame allocations behind loading.
     for (const mesh of transmissionMeshes) mesh.visible = true;
     draw();

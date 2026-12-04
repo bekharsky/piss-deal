@@ -91,3 +91,25 @@ test('liquid uploads only the visible part of geometry and instance buffers', ()
   assert.equal(surface.geometry.index.updateRanges[0].count, surface.geometry.drawRange.count);
   assert.equal(droplets.instanceMatrix.updateRanges[0].count, droplets.count * 16);
 });
+
+test('fixed steps defer jet uploads until presentation and batch the ground ripples', () => {
+  const scene = new THREE.Scene();
+  const spray = createSpraySystem(scene, { lineClear3D: () => true }, () => {}, {});
+  const emitter = new THREE.Object3D();
+  emitter.position.y = 1.3;
+  const facing = { dx: 0, dz: 1 };
+  const jet = scene.children.find(mesh => mesh.geometry.drawRange.count === 0 && !mesh.isInstancedMesh);
+  const position = jet.geometry.attributes.position;
+  const previous = position.version;
+  for (let frame = 0; frame < 60; frame++) spray.step(1 / 60, true, emitter, facing, []);
+  assert.equal(position.version, previous);
+  spray.present();
+  assert.equal(position.version, previous + 1);
+  spray.present();
+  assert.equal(position.version, previous + 1);
+  const visibleRipples = scene.children.filter(mesh => mesh.name === 'liquid-ground-ripples' && mesh.visible);
+  assert.equal(visibleRipples.length, 1);
+  assert.ok(visibleRipples[0].count > 1);
+  spray.clear();
+  assert.ok(scene.children.every(mesh => !mesh.visible));
+});

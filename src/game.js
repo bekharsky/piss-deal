@@ -40,6 +40,7 @@ import { createSprayAim } from './combat/spray-aim.js';
 import { createLeaderboard } from './ui/leaderboard.js';
 import { createVictoryFlight } from './cinematics/victory-flight.js';
 import { createPromoReplay } from './cinematics/promo-replay.js';
+import { createPromoTeaser, teaserDistricts } from './cinematics/promo-teaser.js';
 import { calculateDistrictScore, districtPaceSeconds } from './campaign/campaign-score.js';
 import { mountHolidayScreens } from './ui/screen-ui.js';
 import { createGameAudio } from './audio/game-audio.js';
@@ -112,7 +113,12 @@ const startOver = document.querySelector('#start-over');
 const soundButtons = document.querySelectorAll('[data-toggle-sound]');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const query = new URLSearchParams(window.location.search);
-const promoReplay = query.has('promo') ? createPromoReplay(gameShell, query, {
+const promoTeaser = query.has('teaser') ? createPromoTeaser(gameShell, {
+  onShot: stageTeaserShot,
+  onStop() { gameAudio.setSpraying(false); },
+}) : null;
+const promoReplay = promoTeaser || query.has('promo') ? createPromoReplay(gameShell, query, {
+  teaser: !!promoTeaser,
   canStart: () => renderingReady,
   onStart(take) {
     itinerary = mapOrder(take.map);
@@ -173,7 +179,7 @@ scene.fog = new THREE.Fog('#7c929f', 40, 100);
 const cameoBubbles = createCameoSpeech(scene, CAMEO_LINES);
 let itinerary = mapOrder(query.get('map'));
 const PLAYER_COLLISION_RADIUS = .28 * HERO_SCALE;
-const world = createMapManager(scene, maps, PLAYER_COLLISION_RADIUS);
+const world = createMapManager(scene, maps, PLAYER_COLLISION_RADIUS, { retainDistricts: !!promoTeaser });
 const showSenatePreview = !query.has('map');
 world.activate(showSenatePreview ? 'senate-square' : itinerary[0].id);
 const sleighParts = createSleighParts();
@@ -186,8 +192,8 @@ const victoryFlight = createVictoryFlight(scene, sleighParts);
 const cameraRig = createGameCamera();
 const { camera } = cameraRig;
 cameraRig.frame(world.spawn.x, world.spawn.z, 0, true);
-const radarSleigh = createRadarSleigh(sleighParts, sleighProgress);
-const radarSector = radarSleigh.sector;
+const radarSleigh = promoReplay ? null : createRadarSleigh(sleighParts, sleighProgress);
+const radarSector = radarSleigh?.sector;
 
 const skyLight = new THREE.HemisphereLight();
 scene.add(skyLight);
@@ -208,7 +214,8 @@ const weather = createWeather(scene, skyLight, keyLight, { compact: coarsePointe
 const previewWeather = query.get('weather');
 function setDistrictWeather() {
   const override = promoReplay?.take?.weather ?? previewWeather;
-  const kind = ['clear', 'rain', 'snow'].includes(override) ? override : chooseWeather(Math.random());
+  const allowed = ['clear', 'rain', 'snow'].includes(override) || (promoTeaser && override === 'celebration');
+  const kind = allowed ? override : chooseWeather(Math.random());
   weather.enter(kind, world.root, world.mode === 'runner' ? RUNNER_FOG_LIMIT : undefined);
 }
 setDistrictWeather();
@@ -374,6 +381,7 @@ const scoreSharing = bindShareButtons({
 });
 let foundParts = 0;
 let intro = null;
+let teaserIntro = null;
 let introLoading = false;
 let introSeen = false;
 let previewingOutro = false;
@@ -463,7 +471,8 @@ async function prepareGraphics(root = scene) {
 }
 
 function updateCameoSpeech() {
-  if (!playing || pauseDialog.open || gameInterlude()) {
+  const promoArena = promoReplay?.take?.arena;
+  if (promoTeaser || !playing || pauseDialog.open || gameInterlude() || promoArena?.path || promoArena?.fightAt !== undefined) {
     for (const { entry } of cameoSpeeches.values()) entry.sprite.visible = false;
     return;
   }
@@ -586,6 +595,7 @@ async function loadModels() {
     const enemyPrograms = new THREE.Group();
     enemyPrograms.name = 'Prepared enemy programs';
     enemyPrograms.visible = false;
+    enemyPrograms.userData.prewarmShadow = true;
     enemyPrograms.add(createEnemy('goose', 1).root);
     scene.add(enemyPrograms);
     await document.fonts.load('650 15px Inter');
@@ -595,7 +605,8 @@ async function loadModels() {
     await prepareGraphics();
     // Keep one district ready ahead of the first pickup, while the loading
     // screen is still up. Leave the preview scene in place until Play.
-    try {
+    if (promoTeaser) await prepareTeaser();
+    else try {
       const next = world.prepare(itinerary[1].id);
       weather.prepareSurfaces(next);
       await prepareScene(renderer, scene, camera, () => {}, { root: next });
@@ -611,11 +622,13 @@ async function loadModels() {
     if (!pauseDialog.open && [document.body, canvas].includes(document.activeElement)) initialButton.focus({ preventScroll: true });
     if (autoPlayOutro) showVictoryPreview();
     promoReplay?.ready();
+    promoTeaser?.ready();
     window.dispatchEvent(new Event('game:ready'));
   } catch (error) {
     console.error('Could not load game models:', error);
     status.textContent = 'Could not load the models. Check the connection, then refresh the page.';
     promoReplay?.loadFailed();
+    promoTeaser?.loadFailed();
     window.dispatchEvent(new CustomEvent('game:load-error', { detail: error }));
   }
 }
@@ -812,6 +825,13 @@ function enterDistrict({ index }) {
   } else if (promoReplay) {
     arenaEncounter = arenaBalance(arenaStrength);
     promoReplay.stageArena(world, spawn => placePlayerAtSpawn(false, spawn), makeEnemy);
+    const piece = promoReplay.take.teaserPart;
+    if (piece) {
+      sleighCache.place(piece.point, 0, { displayStand: false });
+      sleighCache.poseDroppedPart(0, piece.drop);
+      // The hidden hero only draws the geese to the runner in this insert.
+      if (piece.drop) player.invulnerable = promoReplay.take.duration;
+    }
   } else {
     arenaEncounter = arenaBalance(arenaStrength);
     nextGooseIntercept = arenaEncounter.interceptInterval;
@@ -843,7 +863,7 @@ function enterDistrict({ index }) {
     }
   }
   if (changedMap && world.root === preparedDistrict) preparedDistrict = null;
-  else if (changedMap && renderingReady) {
+  else if (changedMap && renderingReady && !promoTeaser) {
     prepareGraphics(world.root).catch(error => {
       console.warn('Could not prepare district graphics:', error);
       renderingReady = true;
@@ -950,7 +970,7 @@ function syncMouseAim() {
 function update(dt) {
   if (pauseDialog.open) return;
   if (intro) {
-    if (intro.update(dt)) finishIntro();
+    if (intro.update(dt) && !promoTeaser) finishIntro();
     return;
   }
   if (sleighAssembly.active) {
@@ -958,7 +978,7 @@ function update(dt) {
     return;
   }
   if (victoryFlight.visible) {
-    if (victoryFlight.update(dt)) showFinalLeaderboard();
+    if (victoryFlight.update(dt) && !promoTeaser) showFinalLeaderboard();
     return;
   }
   if (mapTransition.active) { mapTransition.update(dt); return; }
@@ -987,7 +1007,7 @@ function update(dt) {
       hitEnemy(duster, null, { damage: duster.hp });
     }
   }
-  if (isRunner()) { runnerSession.update(dt); return; }
+  if (isRunner()) { runnerSession.update(dt, promoReplay?.throttle); return; }
   searchTime += dt;
   if (!promoReplay) replenishArenaBonuses();
   arenaActors.length = 0;
@@ -1054,7 +1074,7 @@ function updateSpray(dt, firing, groundTargets, powered = false) {
   const upward = firing && keys.has('KeyE');
   const direction = sprayAim(player, seagulls.birds, upward, firing);
   sprayButton.classList.toggle('auto-aim', direction.target !== null);
-  sprayCharge = stream.update(dt, firing, player.rig.emitter, direction, sprayTargets, powered).charge;
+  sprayCharge = stream.step(dt, firing, player.rig.emitter, direction, sprayTargets, powered).charge;
   if (touchControls.input.firing) player.tapTimer = 0;
 }
 
@@ -1229,6 +1249,52 @@ function playFromMenu() {
   requestMobileFullscreen();
 }
 
+async function prepareTeaser() {
+  const { createSleighIntro } = await import('./cinematics/sleigh-intro.js');
+  teaserIntro = createSleighIntro(introOverlay, {
+    reducedMotion: reducedMotion.matches, heroModel: player.model, sleighParts, teaser: true,
+  });
+  teaserIntro.resize(viewWidth, viewHeight);
+  await teaserIntro.prepare(renderer);
+  for (const id of teaserDistricts) {
+    const root = world.prepare(id);
+    weather.prepareSurfaces(root);
+    await prepareScene(renderer, scene, camera, () => {}, { root });
+  }
+}
+
+function stepPromoTake(step) {
+  if (!promoReplay.running) return;
+  promoReplay.beforeStep(player, runnerSession.dodge);
+  update(step);
+  if (promoReplay.take.teaserPart) {
+    sleighCache.poseDroppedPart(promoReplay.elapsed, promoReplay.take.teaserPart.drop);
+  }
+  promoReplay.afterStep(step);
+}
+
+function stageTeaserShot({ id, take, lead = 0 }) {
+  intro = null;
+  player.root.visible = id !== 'geese';
+  introOverlay.hidden = id !== 'intro';
+  gameShell.classList.toggle('intro-playing', id === 'intro');
+  if (take) {
+    promoReplay.start(take);
+    if (!promoReplay.running) throw new Error(`Could not start ${id}`);
+    for (let frame = 0; frame < Math.round(lead * 60); frame++) stepPromoTake(1 / 60);
+    return;
+  }
+  playing = false;
+  prepareDebugCutscene();
+  stopVictoryCelebration();
+  if (id === 'intro') {
+    intro = teaserIntro;
+    intro.reset();
+    intro.resize(viewWidth, viewHeight);
+    intro.update(0);
+  } else startVictoryDeparture(4.05);
+}
+
 async function playIntro() {
   gameAudio.unlock();
   introLoading = true;
@@ -1370,7 +1436,7 @@ function showDebugPicker(previousEntry) {
   startScreen.querySelector(`[data-debug-map="${previousEntry}"]`).focus();
 }
 
-function startVictoryDeparture() {
+function startVictoryDeparture(startAt = 0) {
   clearArena();
   world.activate('senate-square');
   world.reset();
@@ -1378,7 +1444,7 @@ function startVictoryDeparture() {
   placePlayerAtSpawn();
   syncLevelUI();
   gameShell.classList.add('victory-flight');
-  victoryFlight.start(player, reducedMotion.matches, gameAudio.whoosh);
+  victoryFlight.start(player, reducedMotion.matches, gameAudio.whoosh, startAt);
 }
 
 function showVictoryPreview() {
@@ -1445,7 +1511,7 @@ function resize() {
   const height = viewHeight = canvas.clientHeight;
   renderer.setSize(width, height, false);
   cameraRig.resize(width, height, window.matchMedia('(pointer: coarse)').matches);
-  radarSleigh.resize();
+  radarSleigh?.resize();
   if (!playing && !startScreen.classList.contains('hidden')) frameMenuPreview();
   sleighAssembly.resize(width, height);
   victoryFlight.resize(width, height, renderer.getPixelRatio());
@@ -1476,13 +1542,12 @@ function animate(now) {
     frameClock.reset();
     return;
   }
-  const dt = frameClock.advance(now, step => {
-    if (promoReplay) {
-      if (!promoReplay.running) return false;
-      promoReplay.beforeStep(player, runnerSession.dodge);
-    }
-    update(step);
-    promoReplay?.afterStep(step);
+  const dt = promoTeaser ? promoTeaser.advance(step => {
+    if (intro || victoryFlight.visible) update(step);
+    else stepPromoTake(step);
+  }) : frameClock.advance(now, step => {
+    if (promoReplay) stepPromoTake(step);
+    else update(step);
     return !pauseDialog.open && renderingReady && (!promoReplay || promoReplay.running);
   });
   if (!renderingReady) return;
@@ -1499,8 +1564,11 @@ function animate(now) {
   if (isRunner()) runnerSession.present(view.position);
   if (!pauseDialog.open && !gameInterlude() && !victoryFlight.visible) weather.update(dt, isRunner() ? runnerSession.state.distance : 0);
   if (player.model && !sleighAssembly.active && !intro && !victoryFlight.visible) world.updateVisibility(view, player.root, HERO_HEIGHT, dt);
-  updateSleighRadar(dt);
-  radarSleigh.update(dt, playing && !pauseDialog.open && !gameInterlude());
+  if (radarSleigh) {
+    updateSleighRadar(dt);
+    radarSleigh.update(dt, playing && !pauseDialog.open && !gameInterlude());
+  }
+  stream.present();
   if (intro) intro.render(renderer);
   else if (sleighAssembly.active) sleighAssembly.render(renderer);
   else if (victoryFlight.visible) renderer.render(scene, victoryFlight.camera);
@@ -1640,7 +1708,7 @@ resetCampaignButton.addEventListener('click', () => {
   else startGame({ transition: true });
 });
 function syncSound() {
-  gameAudio.setEnabled(soundEnabled);
+  gameAudio.setEnabled(soundEnabled && !promoTeaser);
   for (const button of soundButtons) {
     button.setAttribute('aria-pressed', String(soundEnabled));
     button.setAttribute('aria-label', soundEnabled ? 'Mute sound' : 'Enable sound');

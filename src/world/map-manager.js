@@ -1,9 +1,10 @@
 // A stable query surface lets movement, spray, and pickups follow the active map
 // without keeping references to a map that has already been unloaded.
-export function createMapManager(scene, definitions, playerRadius = .4) {
+export function createMapManager(scene, definitions, playerRadius = .4, { retainDistricts = false } = {}) {
   const registry = new Map(definitions.map(definition => [definition.id, definition]));
   if (registry.size !== definitions.length) throw new Error('Map IDs must be unique');
-  let active = null, prepared = null;
+  let active = null;
+  const prepared = new Map();
   const defaultBackground = scene.background, defaultFog = scene.fog;
   function create(id) {
     const definition = registry.get(id);
@@ -32,30 +33,38 @@ export function createMapManager(scene, definitions, playerRadius = .4) {
     },
     prepare(id) {
       if (active?.id === id) return active.root;
-      if (prepared?.id !== id) {
+      if (!prepared.has(id)) {
         const next = create(id);
-        prepared?.dispose();
-        prepared = next;
+        if (!retainDistricts) {
+          for (const map of prepared.values()) map.dispose();
+          prepared.clear();
+        }
+        prepared.set(id, next);
       }
-      return prepared.root;
+      return prepared.get(id).root;
     },
     activate(id) {
       if (active?.id === id) return false;
       const definition = registry.get(id);
       // Prepare and validate a detached map before replacing the visible one.
-      const next = prepared?.id === id ? prepared : create(id);
-      if (next === prepared) prepared = null;
+      const next = prepared.get(id) ?? create(id);
+      prepared.delete(id);
       const previous = active;
       active = next;
       scene.add(next.root);
       scene.background = definition.environment?.background ?? defaultBackground;
       scene.fog = definition.environment?.fog === undefined ? defaultFog : definition.environment.fog;
-      previous?.dispose();
+      if (previous && retainDistricts) {
+        previous.root.removeFromParent();
+        prepared.set(previous.id, previous);
+      } else previous?.dispose();
       return true;
     },
     dispose() {
-      active?.dispose(); prepared?.dispose();
-      active = prepared = null;
+      active?.dispose();
+      for (const map of prepared.values()) map.dispose();
+      prepared.clear();
+      active = null;
       scene.background = defaultBackground; scene.fog = defaultFog;
     },
   };

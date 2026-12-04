@@ -24,21 +24,33 @@ export function createSpraySystem(scene, world, onHit, options) {
     if (!powered) for (const side of sides) side.clear();
   }
 
+  function step(dt, firing, emitter, direction, enemies, powerActive = false) {
+    setPowered(powerActive);
+    if (firing || centre.hasParcels || (powered && sides.some(side => side.hasParcels))) enemyIndex.update(enemies);
+    const state = centre.step(dt, firing, emitter, direction, enemies);
+    if (powered) for (let i = 0; i < sides.length; i++) {
+      const angle = (i ? 1 : -1) * SPREAD_ANGLE;
+      const c = Math.cos(angle), s = Math.sin(angle);
+      facing.dx = direction.dx * c - direction.dz * s;
+      facing.dz = direction.dx * s + direction.dz * c;
+      facing.airborne = direction.airborne;
+      // The fan stays a fan instead of converging all three jets on a bird.
+      facing.target = null;
+      sides[i].step(dt, firing, emitter, facing, enemies);
+    }
+    return state;
+  }
+
+  function present() {
+    centre.present();
+    if (powered) for (const side of sides) side.present();
+  }
+
   return {
-    update(dt, firing, emitter, direction, enemies, powerActive = false) {
-      setPowered(powerActive);
-      if (firing || centre.hasParcels || (powered && sides.some(side => side.hasParcels))) enemyIndex.update(enemies);
-      const state = centre.update(dt, firing, emitter, direction, enemies);
-      if (powered) for (let i = 0; i < sides.length; i++) {
-        const angle = (i ? 1 : -1) * SPREAD_ANGLE;
-        const c = Math.cos(angle), s = Math.sin(angle);
-        facing.dx = direction.dx * c - direction.dz * s;
-        facing.dz = direction.dx * s + direction.dz * c;
-        facing.airborne = direction.airborne;
-        // The fan stays a fan instead of converging all three jets on a bird.
-        facing.target = null;
-        sides[i].update(dt, firing, emitter, facing, enemies);
-      }
+    step, present,
+    update(...args) {
+      const state = step(...args);
+      present();
       return state;
     },
     resetPressure() { for (const stream of streams) stream.resetPressure(); },

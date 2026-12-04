@@ -313,6 +313,101 @@ html.promo-page { height: auto; overflow: auto; }
 .promo-mode .spray-reticle,
 .promo-clean .corner-sound { visibility: hidden; }
 
+.game-shell.promo-teaser {
+  width: min(100%, 56.25dvh);
+  margin-inline: auto;
+  background: #080f21;
+  container-type: inline-size;
+}
+.promo-teaser .intro-skip { display: none; }
+.promo-teaser-overlay { position: absolute; z-index: 8; inset: 0; pointer-events: none; color: #fff1d2; }
+.promo-teaser-location {
+  position: absolute;
+  inset-inline-start: max(6%, env(safe-area-inset-left));
+  inset-block-end: max(8%, calc(env(safe-area-inset-bottom) + 10px));
+  margin: 0;
+  font: 650 clamp(13px, 4.15cqw, 23px)/1.2 ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: nowrap;
+  text-shadow: 0 2px 6px #050710, 0 0 20px #050710;
+}
+.promo-teaser-location::after {
+  content: '';
+  display: inline-block;
+  width: .43em;
+  height: .85em;
+  margin-inline-start: .22em;
+  background: #ffcd53;
+  vertical-align: -.05em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .promo-teaser-location::after { animation: promo-teaser-cursor 1s step-end infinite; }
+}
+@keyframes promo-teaser-cursor {
+  50% { opacity: 0; }
+}
+.promo-teaser-caption,
+.promo-teaser-end {
+  position: absolute;
+  inset: 23% 0 auto;
+  margin: 0;
+  text-align: center;
+  text-shadow: 0 2px 6px #050710, 0 0 25px #050710;
+}
+.promo-teaser-caption {
+  padding-inline: 6%;
+  font-size: clamp(14px, 5cqw, 28px);
+  font-weight: 850;
+  line-height: 1.15;
+  letter-spacing: .01em;
+  white-space: pre-line;
+}
+.promo-teaser-end { inset-block-start: 18%; }
+.promo-teaser-end h1 {
+  margin: 0;
+  font-size: 15cqw;
+  font-weight: 950;
+  line-height: .96;
+  letter-spacing: -.08em;
+  text-transform: uppercase;
+}
+.promo-teaser-end strong {
+  color: #ffcd53;
+  text-shadow: 0 2px 6px #150c16, 0 0 22px #ff9a4c80;
+}
+.promo-teaser-end a {
+  display: inline-block;
+  margin-top: 3cqw;
+  color: inherit;
+  font-size: clamp(13px, 4.25cqw, 24px);
+  font-weight: 750;
+  pointer-events: auto;
+}
+.promo-teaser-controls {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  background: #080f21c9;
+  pointer-events: auto;
+}
+.promo-teaser-controls button {
+  min-height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 6px;
+  background: #ffcd53;
+  color: #251724;
+  font-weight: 850;
+  cursor: pointer;
+}
+.promo-teaser-controls a { color: #fff1d2; font-size: 14px; }
+.promo-teaser[data-teaser-state="finished"] .promo-teaser-controls {
+  inset: auto 0 5%;
+  background: none;
+}
+
 .promo-gallery {
   max-width: 1030px;
   margin-inline: auto;
@@ -348,6 +443,8 @@ html.promo-page { height: auto; overflow: auto; }
   align-items: start;
   gap: clamp(10px, 2vw, 18px);
 }
+.promo-take-group h2 { margin: 0 0 10px; font-size: 15px; }
+.promo-take-group + .promo-take-group { margin-top: 24px; }
 .promo-take {
   position: relative;
   min-width: 0;

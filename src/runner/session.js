@@ -62,9 +62,9 @@ export function createRunnerSession({
     onProgress(run.state.distance / run.length, run.state.traffic);
   }
 
-  function update(dt) {
+  function update(dt, scriptedThrottle) {
     steering.update(touchControls.input.x, dt);
-    run.setThrottle(runnerThrottle(keys, touchControls.input.z));
+    run.setThrottle(scriptedThrottle ?? runnerThrottle(keys, touchControls.input.z));
     const result = run.update(dt), state = run.state;
     player.x = state.x; player.z = 0;
     const targetAim = runnerAimTarget({

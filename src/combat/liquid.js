@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fadingParticleMaterial, uploadParticleAttribute } from './fading-particles.js';
 
 const STEP = 1 / 30;
 const FLOW_RATE = 100;
@@ -16,6 +17,7 @@ const HIT_INTERVAL = 0.16;
 const ENEMY_HIT_CHECK_INTERVAL = 1 / 15;
 const MAX_PARCELS = 160;
 const MAX_DROPS = 80;
+const RIPPLE_LIFE = .55;
 const SIDES = 6;
 const ENEMY_CELL = 3;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -117,6 +119,7 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, getHitTime =
   let time = 0, accumulator = 0, emission = 0, sequence = 0, batch = 0;
   let heldTime = 0, speed = MIN_SPEED, lift = MIN_LIFT;
   let wasFiring = false, nextSplash = 0, nextRipple = 0, nextGroundHitCheck = 0;
+  let needsPresentation = false;
   let aimTarget = null;
   // Battery side streams start later, but must share the centre jet's cooldown.
   const hitTime = getHitTime ?? (() => time);
@@ -202,16 +205,19 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, getHitTime =
     landingMarker.scale.setScalar(1 + state.charge * 0.25);
   }
 
-  const ripples = Array.from({ length: 12 }, () => {
-    const mesh = new THREE.Mesh(
-      new THREE.RingGeometry(0.78, 1, 24),
-      new THREE.MeshBasicMaterial({ color: '#e8bf39', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }),
-    );
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.visible = false;
-    scene.add(mesh);
-    return { mesh, age: 1 };
-  });
+  const ripples = Array.from({ length: 12 }, () => ({ x: 0, z: 0, age: RIPPLE_LIFE }));
+  const rippleGeometry = new THREE.RingGeometry(.78, 1, 24).rotateX(-Math.PI / 2);
+  const rippleOpacity = new THREE.InstancedBufferAttribute(new Float32Array(ripples.length), 1).setUsage(THREE.DynamicDrawUsage);
+  rippleGeometry.setAttribute('particleOpacity', rippleOpacity);
+  const rippleMesh = new THREE.InstancedMesh(rippleGeometry,
+    fadingParticleMaterial({ color: '#e8bf39', side: THREE.DoubleSide, forceSinglePass: true }), ripples.length);
+  rippleMesh.name = 'liquid-ground-ripples';
+  rippleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  rippleMesh.frustumCulled = false;
+  rippleMesh.count = 0;
+  rippleMesh.visible = false;
+  rippleMesh.userData.prewarm = true;
+  scene.add(rippleMesh);
   let rippleCursor = 0;
 
   function splash(position, velocity, ground) {
@@ -237,8 +243,7 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, getHitTime =
       nextRipple = time + 0.08;
       const ripple = ripples[rippleCursor++ % ripples.length];
       ripple.age = 0;
-      ripple.mesh.position.set(position.x, 0.016, position.z);
-      ripple.mesh.visible = true;
+      ripple.x = position.x; ripple.z = position.z;
     }
   }
 
@@ -417,35 +422,37 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, getHitTime =
     for (const drop of splashes) drawDrop(drop.position, drop.velocity, drop.radius * (1 - drop.age / drop.life * 0.5), dropCount++);
     geometry.setDrawRange(0, indexCount);
     if (indexCount > 0) {
-      geometry.attributes.position.clearUpdateRanges();
-      geometry.attributes.position.addUpdateRange(0, ring * SIDES * 3);
-      geometry.attributes.normal.clearUpdateRanges();
-      geometry.attributes.normal.addUpdateRange(0, ring * SIDES * 3);
-      geometry.index.clearUpdateRanges();
-      geometry.index.addUpdateRange(0, indexCount);
-      geometry.attributes.position.needsUpdate = true;
-      geometry.attributes.normal.needsUpdate = true;
-      geometry.index.needsUpdate = true;
+      uploadParticleAttribute(geometry.attributes.position, ring * SIDES);
+      uploadParticleAttribute(geometry.attributes.normal, ring * SIDES);
+      uploadParticleAttribute(geometry.index, indexCount);
     }
     surface.visible = indexCount > 0;
     droplets.count = dropCount;
     droplets.visible = dropCount > 0;
-    if (dropCount > 0) {
-      droplets.instanceMatrix.clearUpdateRanges();
-      droplets.instanceMatrix.addUpdateRange(0, dropCount * 16);
-      droplets.instanceMatrix.needsUpdate = true;
-    }
+    if (dropCount > 0) uploadParticleAttribute(droplets.instanceMatrix, dropCount);
+    let rippleCount = 0;
+    dummy.quaternion.identity();
     for (const ripple of ripples) {
-      const progress = ripple.age / 0.55;
-      ripple.mesh.visible = progress < 1;
-      if (progress < 1) {
-        ripple.mesh.scale.setScalar((0.07 + progress * 0.35) * scale);
-        ripple.mesh.material.opacity = 0.4 * (1 - progress);
-      }
+      if (ripple.age >= RIPPLE_LIFE) continue;
+      const progress = ripple.age / RIPPLE_LIFE;
+      dummy.position.set(ripple.x, .016, ripple.z);
+      dummy.scale.setScalar((.07 + progress * .35) * scale);
+      dummy.updateMatrix();
+      rippleMesh.setMatrixAt(rippleCount, dummy.matrix);
+      rippleOpacity.setX(rippleCount++, .4 * (1 - progress));
+    }
+    rippleMesh.count = rippleCount;
+    rippleMesh.visible = rippleCount > 0;
+    if (rippleCount > 0) {
+      uploadParticleAttribute(rippleMesh.instanceMatrix, rippleCount);
+      uploadParticleAttribute(rippleOpacity, rippleCount);
     }
   }
 
-  function update(dt, firing, emitter, facing, enemies) {
+  function step(dt, firing, emitter, facing, enemies) {
+    if (firing || wasFiring || parcels.length || splashes.length || ripples.some(ripple => ripple.age < RIPPLE_LIFE)) {
+      needsPresentation = true;
+    }
     emitter.getWorldPosition(origin);
     const airborne = !!facing.airborne;
     if (airborne !== state.airborne && firing && wasFiring) batch++;
@@ -486,24 +493,36 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, getHitTime =
       }
       accumulator -= STEP;
     }
-    for (const ripple of ripples) ripple.age += dt;
-    render(firing);
+    for (const ripple of ripples) if (ripple.age < RIPPLE_LIFE) ripple.age += dt;
     if (landingMarker) updateLandingMarker(firing);
     previousOrigin.copy(origin);
     wasFiring = firing;
     return state;
   }
 
+  function present() {
+    if (!needsPresentation) return;
+    needsPresentation = false;
+    render(wasFiring);
+  }
+
+  function update(...args) {
+    const result = step(...args);
+    present();
+    return result;
+  }
+
   function clear() {
     parcelPool.push(...parcels);
     splashPool.push(...splashes);
     parcels.length = splashes.length = 0;
-    accumulator = emission = 0; wasFiring = false;
+    accumulator = emission = 0; wasFiring = needsPresentation = false;
     nextGroundHitCheck = 0;
     heldTime = 0; state.charge = 0; state.blocked = false; state.airborne = false; aimTarget = null;
     surface.visible = false; droplets.count = 0; droplets.visible = false;
     if (landingMarker) landingMarker.visible = false;
-    for (const ripple of ripples) { ripple.age = 1; ripple.mesh.visible = false; }
+    rippleMesh.count = 0; rippleMesh.visible = false;
+    for (const ripple of ripples) ripple.age = RIPPLE_LIFE;
   }
   // Tints the stream and its droplets. Glow is the emissive colour.
   function setTint(color, glow = '#000000') {
@@ -514,5 +533,5 @@ export function createLiquidStream(scene, city, onHit, { scale = 1, getHitTime =
     heldTime = 0;
     wasFiring = false;
   }
-  return { update, clear, resetPressure, setTint, get hasParcels() { return parcels.length > 0; } };
+  return { update, step, present, clear, resetPressure, setTint, get hasParcels() { return parcels.length > 0; } };
 }

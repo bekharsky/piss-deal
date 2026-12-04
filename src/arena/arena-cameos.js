@@ -21,6 +21,7 @@ export function createArenaCameos(scene, world, random = Math.random) {
   const pool = CAMEO_KINDS.map((kind, index) => {
     const root = new THREE.Group(), model = createTrafficModel(kind, 'cameo');
     root.name = `Civilian: ${kind}`; root.add(model); root.visible = false; group.add(root);
+    root.userData.prewarmShadow = true;
     const materials = prepareFadingMaterials(model);
     const speechTop = new THREE.Box3().setFromObject(model).max.y;
     return { kind, civilian: true, root, model, materials, speechTop, size: .55, radius: WALK_CLEARANCE, hitHeight: kind === 'bbstu' ? 1.6 : 1.45,
