@@ -24,9 +24,9 @@
     <!-- Cloudflare Web Analytics -->
     <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "48491b7e51fb426c8073f7b32b32b500"}'></script>
     <!-- End Cloudflare Web Analytics -->
-    <script type="module" crossorigin src="./assets/game-ebvijMoe.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/style-CgzqKAjE.js">
-    <link rel="stylesheet" crossorigin href="./assets/style-TmhCkq0q.css">
+    <script type="module" crossorigin src="./assets/game-ZV5tOHMW.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/style-hzuDAlKs.js">
+    <link rel="stylesheet" crossorigin href="./assets/style-BaM3A33o.css">
   </head>
   <body>
     <main class="game-shell">
@@ -46,14 +46,15 @@
         <symbol id="speaker-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <path d="M3 9v6h4l5 4V5L7 9H3m12.5 0 6 6m0-6-6 6"/>
         </symbol>
+        <symbol id="close-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="m6 6 12 12M18 6 6 18"/>
+        </symbol>
         <symbol id="pause-icon" viewBox="0 0 24 24" fill="currentColor">
           <rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>
         </symbol>
       </svg>
       <template id="holiday-screen-header">
-        <header class="menu-header">
-          <svg class="menu-sleigh" aria-hidden="true" focusable="false"><use href="#holiday-sleigh" /></svg>
-        </header>
+        <svg class="menu-sleigh" aria-hidden="true" focusable="false"><use href="#holiday-sleigh" /></svg>
       </template>
 
       <svg id="spray-reticle" class="spray-reticle" viewBox="0 0 36 36" aria-hidden="true" focusable="false" hidden>
@@ -102,7 +103,7 @@
 
       <section id="sleigh-intro" class="sleigh-intro" aria-label="A drone hits Joulupukki, the sleigh breaks apart, and Bad Bad Boy watches from the harbor" hidden>
         <div class="intro-shade" aria-hidden="true"></div>
-        <button id="skip-intro" class="intro-skip" type="button">SKIP INTRO</button>
+        <button id="skip-intro" class="text-button intro-skip" type="button">SKIP INTRO</button>
       </section>
 
       <section id="sleigh-assembly" class="sleigh-assembly" aria-label="Sleigh assembly" hidden>
@@ -126,9 +127,9 @@
               <span>PLAYER NAME</span>
               <input id="player-name" name="player-name" type="text" maxlength="18" autocomplete="nickname" spellcheck="false" />
             </label>
-            <a class="leaderboard-icon" href="./leaderboard.html" aria-label="Leaderboard" title="Leaderboard">
+            <button class="icon-button" type="button" data-open-dialog="leaderboard-dialog" aria-haspopup="dialog" aria-controls="leaderboard-dialog" aria-label="Leaderboard" title="Leaderboard">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v6a4 4 0 0 1-8 0V4Zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-4 1h8"/></svg>
-            </a>
+            </button>
           </div>
           <div id="load-status" class="load-status" role="status">Loading models…</div>
           <button id="start" class="primary-button" type="button" disabled>LOADING…</button>
@@ -139,7 +140,7 @@
           <div class="runner-start-hint" role="group" aria-label="Runner controls">
             <div class="runner-control"><kbd aria-label="Left and right to dodge, up and down for speed">←→↑↓</kbd><span>DODGE / SPEED</span></div>
           </div>
-          <a class="credits-link" href="./credits.html">Models &amp; credits</a>
+          <button class="text-button credits-trigger" type="button" data-open-dialog="credits-dialog" aria-haspopup="dialog" aria-controls="credits-dialog">Models &amp; credits</button>
         </div>
         <p class="orientation-hint">
           <svg class="orientation-hint-icon" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
@@ -158,7 +159,7 @@
           <button id="share-score" class="primary-button score-share-button" type="button">SHARE SCORE</button>
           <button id="restart" class="secondary-button restart-level-button" type="button">RESTART LEVEL</button>
           <small id="restart-penalty" class="restart-penalty" hidden>−100 SCORE</small>
-          <a id="download-score-card" class="score-card-download" download="piss-deal-score.png" hidden>Download score card</a>
+          <a id="download-score-card" class="text-button score-card-download" download="piss-deal-score.png" hidden>Download score card</a>
           <div id="share-score-status" class="share-status" role="status" aria-live="polite"></div>
           <div id="score-submit-status" class="score-submit-status" role="status"></div>
           <button id="retry-score" class="secondary-button" type="button" hidden>RETRY SCORE</button>
@@ -171,19 +172,55 @@
         </div>
       </section>
 
-      <dialog id="pause-dialog" class="pause-dialog" aria-labelledby="pause-title">
-        <div class="card holiday-card pause-card">
-          <h2 id="pause-title">PAUSED</h2>
-          <form method="dialog" class="pause-actions">
-            <button id="resume-game" class="primary-button" type="submit" autofocus>RESUME</button>
-            <button id="start-over" class="text-button" type="button">RESTART GAME</button>
-          </form>
-          <section class="debug-maps" data-debug-maps aria-label="Debug Maps" hidden></section>
-          <a class="credits-link" href="./credits.html" target="_blank" rel="noopener">Models &amp; credits ↗</a>
+      <dialog id="pause-dialog" class="game-dialog pause-dialog" aria-labelledby="pause-title">
+        <div class="card holiday-card dialog-card pause-card">
+          <h2 id="pause-title" class="dialog-title">PAUSED</h2>
+          <div class="dialog-body">
+            <form method="dialog" class="pause-actions">
+              <button id="resume-game" class="primary-button" type="submit" autofocus>RESUME</button>
+              <button id="start-over" class="text-button" type="button">RESTART GAME</button>
+            </form>
+            <section class="debug-maps" data-debug-maps aria-label="Debug Maps" hidden></section>
+            <button class="text-button credits-trigger" type="button" data-open-dialog="credits-dialog" aria-haspopup="dialog" aria-controls="credits-dialog">Models &amp; credits</button>
+          </div>
         </div>
         <button class="icon-button corner-sound" data-toggle-sound type="button" aria-label="Mute sound" aria-pressed="true" title="Mute sound">
           <svg aria-hidden="true" focusable="false"><use href="#speaker-on" /></svg>
         </button>
+      </dialog>
+
+      <dialog id="leaderboard-dialog" class="game-dialog" aria-labelledby="leaderboard-title">
+        <div class="card holiday-card dialog-card">
+          <h2 id="leaderboard-title" class="dialog-title">LEADERBOARD</h2>
+          <form method="dialog" class="dialog-close">
+            <button class="icon-button" type="submit" aria-label="Close leaderboard" autofocus>
+              <svg aria-hidden="true" focusable="false"><use href="#close-icon" /></svg>
+            </button>
+          </form>
+          <div class="dialog-body">
+            <section class="leaderboard dialog-leaderboard" aria-labelledby="leaderboard-top-title">
+              <div class="leaderboard-heading"><h3 id="leaderboard-top-title">TOP 5</h3></div>
+              <ol id="leaderboard-list" class="leaderboard-list" aria-live="polite"></ol>
+              <div id="leaderboard-status" class="leaderboard-status" role="status"></div>
+            </section>
+          </div>
+        </div>
+      </dialog>
+
+      <dialog id="credits-dialog" class="game-dialog credits-dialog" aria-labelledby="credits-title">
+        <div class="card holiday-card dialog-card">
+          <h2 id="credits-title" class="dialog-title">MODELS &amp; CREDITS</h2>
+          <form method="dialog" class="dialog-close">
+            <button class="icon-button" type="submit" aria-label="Close credits" autofocus>
+              <svg aria-hidden="true" focusable="false"><use href="#close-icon" /></svg>
+            </button>
+          </form>
+          <div class="dialog-body" tabindex="0" role="region" aria-labelledby="credits-title">
+            <div id="credits-status" class="leaderboard-status" role="status">Loading credits…</div>
+            <button id="retry-credits" class="text-button" type="button" hidden>RETRY LOADING</button>
+            <div id="dialog-credits-content"></div>
+          </div>
+        </div>
       </dialog>
 
       <button id="toggle-sound" class="icon-button corner-sound" data-toggle-sound type="button" aria-label="Mute sound" aria-pressed="true" title="Mute sound">
