@@ -55,8 +55,9 @@ function bindDialogPanels(document) {
     restorePanel();
   }
 
-  for (const trigger of document.querySelectorAll('button[data-info-panel]')) {
-    trigger.addEventListener('click', () => {
+  for (const trigger of document.querySelectorAll(':is(button, a)[data-info-panel]')) {
+    trigger.addEventListener('click', event => {
+      event.preventDefault();
       if (activePanel) return;
       const name = trigger.dataset.infoPanel;
       const card = document.getElementById(`${name}-panel`);
