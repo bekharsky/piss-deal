@@ -113,6 +113,40 @@ test('each arena fills separate guard posts and distributes patrols away from th
   }
 });
 
+test('sleigh search falls back to reachable ground when random probes miss', () => {
+  const previousDocument = globalThis.document;
+  globalThis.document = { createElement: () => ({ getContext: () => ({
+    fillRect() {}, strokeRect() {}, fillText() {}, measureText: () => ({ width: 24 }),
+  }) }) };
+  const district = maps.find(map => map.id === 'central-station');
+  const random = Math.random;
+  let world, pickupPoint;
+  let probes = 0;
+  try {
+    world = district.create();
+    pickupPoint = world.pickupPoint;
+    world.pickupPoint = (...args) => probes++ < 368 ? null : pickupPoint(...args);
+    Math.random = () => 0;
+    const view = createGameCamera();
+    view.resize(1440, 750, false);
+    view.frameArena(world.spawn.x, world.spawn.z, 0, { instant: true });
+    const player = world.spawn;
+    const guardFits = point => Math.hypot(point.x - player.x, point.z - player.z) > OPENING_GOOSE_RADIUS + 1;
+    const cache = randomSleighCachePoint(world, player, 1.15, view.camera, 6, guardFits);
+    assert.ok(cache, district.id);
+    assert.ok(probes > 368, 'the systematic search was used');
+    assert.equal(spacedGuardPosts(world, cache, 6, guardFits).length, 6);
+  } finally {
+    Math.random = random;
+    if (world) {
+      if (pickupPoint) world.pickupPoint = pickupPoint;
+      world.dispose();
+    }
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
+});
+
 test('arena bonuses fill open ground and stay clear of reserved spots and each other', () => {
   const arenas = maps.filter(district => district.mode !== 'runner');
   for (const [index, district] of arenas.entries()) {

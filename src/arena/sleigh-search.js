@@ -106,7 +106,8 @@ export function randomSleighCachePoint(world, player, radius = .85, camera = nul
     addCandidate(point);
   }
 
-  if (candidates.length) {
+  const chooseCandidate = () => {
+    if (!candidates.length) return null;
     if (!camera) return candidates[Math.floor(Math.random() * candidates.length)];
 
     // Keep the cache random, but bias it toward the farther end of reachable
@@ -124,7 +125,40 @@ export function randomSleighCachePoint(world, player, radius = .85, camera = nul
       const farthestPool = reachable.slice(Math.floor(reachable.length * .6));
       return farthestPool[Math.floor(Math.random() * farthestPool.length)].point;
     }
+    return null;
+  };
+
+  const selected = chooseCandidate();
+  if (selected) return selected;
+
+  // Random sampling can miss the few legal spots in a dense district. Scan
+  // reachable ground on a one-metre grid only after that happens, and stop as
+  // soon as there are enough alternatives to retain the normal random choice.
+  if (camera && bounds) {
+    const margin = radius + .5;
+    const step = 1;
+    const columns = Math.floor((bounds.maxX - bounds.minX - margin * 2) / step) + 1;
+    const rows = Math.floor((bounds.maxZ - bounds.minZ - margin * 2) / step) + 1;
+    const startColumn = Math.floor(Math.random() * columns);
+    const startRow = Math.floor(Math.random() * rows);
+    for (let rowOffset = 0; rowOffset < rows && candidates.length < 24; rowOffset++) {
+      const row = (startRow + rowOffset) % rows;
+      const reverse = rowOffset % 2 === 1;
+      for (let columnOffset = 0; columnOffset < columns && candidates.length < 24; columnOffset++) {
+        const column = reverse
+          ? (startColumn - columnOffset + columns) % columns
+          : (startColumn + columnOffset) % columns;
+        const point = world.pickupPoint({
+          x: bounds.minX + margin + column * step,
+          z: bounds.minZ + margin + row * step,
+        }, radius);
+        addCandidate(point);
+      }
+    }
   }
+
+  const fallback = chooseCandidate();
+  if (fallback) return fallback;
   return camera ? null : anchor;
 }
 
