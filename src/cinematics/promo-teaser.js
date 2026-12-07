@@ -68,7 +68,7 @@ const openingLocation = 'Helsinki, Christmas Eve';
 const locationStart = 24, locationEnd = 165, framesPerLetter = 3;
 const frameLength = 1 / 60;
 const end = 1800;
-const soundtrack = new URL('../../assets/audio/promo-teaser.mp3', import.meta.url);
+const soundtrack = '/debug/promo-teaser.mp3';
 export const teaserDistricts = [...new Set(shots.filter(shot => shot.take).map(shot => shot.take.map))];
 
 export function createPromoTeaser(shell, { onShot, onStop }) {
@@ -93,7 +93,7 @@ export function createPromoTeaser(shell, { onShot, onStop }) {
   const closing = overlay.querySelector('.promo-teaser-end');
   const controls = overlay.querySelector('.promo-teaser-controls');
   const button = controls.querySelector('button');
-  const audio = new Audio(soundtrack.href);
+  const audio = new Audio(soundtrack);
   audio.preload = 'auto';
   let frame = 0, shot = 0, active = false;
 

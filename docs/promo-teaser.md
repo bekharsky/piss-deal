@@ -1,6 +1,6 @@
 # Piss Deal — 30-second teaser
 
-[Watch the teaser](https://piss-deal.online/?teaser) · [Debug Maps](https://piss-deal.online/?debug=maps) · [Radar preview](https://piss-deal.online/radar.html) · [Replay gallery](https://piss-deal.online/?promo)
+[Play the local teaser](http://127.0.0.1:5173/?teaser) · [Debug Maps](https://piss-deal.online/?debug=maps) · [Radar preview](http://127.0.0.1:5173/debug/radar.html) · [Local replay gallery](http://127.0.0.1:5173/?promo)
 
 The teaser is staged in the game engine. The export formats are 1920 × 1080 (16:9) and 1080 × 1920 (9:16), both at 30 fps. The narration captions stay in the same position throughout.
 
@@ -25,9 +25,9 @@ Each direct link opens the named take in the gallery. The camera controls offer 
 
 | District | Action take | Counterattack | Arena sprint |
 | --- | --- | --- | --- |
-| Jätkäsaari | [Harbor ambush](https://piss-deal.online/?promo=harbor) | [Turn and fight](https://piss-deal.online/?promo=harbor-counter) | [Harbor market sprint](https://piss-deal.online/?promo=harbor-run) |
-| Baana | [Roadworks slalom](https://piss-deal.online/?promo=baana) | — | — |
-| Kamppi | [Amos Rex ambush](https://piss-deal.online/?promo=kamppi) | — | [Amos Rex chase](https://piss-deal.online/?promo=kamppi-run) |
-| Central Station | [Tram-side ambush](https://piss-deal.online/?promo=station) | [Hold the crossing](https://piss-deal.online/?promo=station-counter) | [Race the tram](https://piss-deal.online/?promo=station-run) |
-| Aleksanterinkatu | [Between two trams](https://piss-deal.online/?promo=aleksi) | — | — |
-| Senate Square | [Cathedral rush](https://piss-deal.online/?promo=senate) | [Break the flock](https://piss-deal.online/?promo=senate-counter) | [Cathedral square chase](https://piss-deal.online/?promo=senate-run) |
+| Jätkäsaari | [Harbor ambush](http://127.0.0.1:5173/?promo=harbor) | [Turn and fight](http://127.0.0.1:5173/?promo=harbor-counter) | [Harbor market sprint](http://127.0.0.1:5173/?promo=harbor-run) |
+| Baana | [Roadworks slalom](http://127.0.0.1:5173/?promo=baana) | — | — |
+| Kamppi | [Amos Rex ambush](http://127.0.0.1:5173/?promo=kamppi) | — | [Amos Rex chase](http://127.0.0.1:5173/?promo=kamppi-run) |
+| Central Station | [Tram-side ambush](http://127.0.0.1:5173/?promo=station) | [Hold the crossing](http://127.0.0.1:5173/?promo=station-counter) | [Race the tram](http://127.0.0.1:5173/?promo=station-run) |
+| Aleksanterinkatu | [Between two trams](http://127.0.0.1:5173/?promo=aleksi) | — | — |
+| Senate Square | [Cathedral rush](http://127.0.0.1:5173/?promo=senate) | [Break the flock](http://127.0.0.1:5173/?promo=senate-counter) | [Cathedral square chase](http://127.0.0.1:5173/?promo=senate-run) |

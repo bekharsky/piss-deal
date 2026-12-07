@@ -40,14 +40,15 @@ Open [the local game](http://127.0.0.1:5173/).
 
 ## Debug and promo previews
 
-| Preview | Published | Local |
+| Preview | Production | Local |
 | --- | --- | --- |
 | Map picker, intro, and outro | [Debug Maps](https://piss-deal.online/?debug=maps) | [Debug Maps](http://127.0.0.1:5173/?debug=maps) |
-| 30-second teaser | [Play teaser](https://piss-deal.online/?teaser) | [Play teaser](http://127.0.0.1:5173/?teaser) |
-| Interactive radar preview | [Radar](https://piss-deal.online/radar.html) | [Radar](http://127.0.0.1:5173/radar.html) |
-| Scripted demo recordings | [Replay gallery](https://piss-deal.online/?promo) | [Replay gallery](http://127.0.0.1:5173/?promo) |
+| 30-second teaser (local preview) | — | [Play teaser](http://127.0.0.1:5173/?teaser) |
+| Interactive radar preview | — | [Radar](http://127.0.0.1:5173/debug/radar.html) |
+| Goose animation preview | — | [Goose](http://127.0.0.1:5173/debug/goose.html) |
+| Scripted demo recordings (local preview) | — | [Replay gallery](http://127.0.0.1:5173/?promo) |
 
-[Teaser script and individual replay links](./docs/promo-teaser.md)
+[Debug pages and URL parameters](./debug/README.md) · [Teaser script and individual replay links](./docs/promo-teaser.md)
 
 The browser game uses JavaScript, Three.js, and Vite. Its code lives in [src/](./src/), with separate directories for maps, actors, combat, runner logic, cinematics, and UI. The online leaderboard runs on Cloudflare Workers. [Leaderboard setup](./worker/README.md) · [Development notes](./docs/gameplay-and-development-notes.md)
 

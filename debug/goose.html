@@ -23,7 +23,7 @@
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
     import { createArenaCombat } from '../src/arena/arena-combat.js';
-    import { createEnemy, animateEnemy, loadEnemyModels, disposeEnemy } from '../src/actors/enemies.js';
+    import { createArenaGoose, animateArenaGoose, prepareArenaGooseModel, disposeArenaGoose } from '../src/arena/arena-goose.js';
     import { loadHero } from '../src/models/hero-loader.js';
     import { createHero, animateHero, HERO_HEIGHT, HERO_BASE_HEIGHT } from '../src/actors/hero.js';
 
@@ -75,7 +75,7 @@
     const hero = createHero((await loadHero(message => { phase.textContent = message; })).scene);
     hero.mesh.scale.setScalar(HERO_HEIGHT / HERO_BASE_HEIGHT);
     scene.add(hero.mesh);
-    loadEnemyModels();
+    prepareArenaGooseModel();
     const enemies = [];
     const player = { x: 5, z: .95, radius: .35, speed: 1.6, invulnerable: 1, hp: 5 };
     const world = {
@@ -83,11 +83,18 @@
       chase: (x, z, tx, tz) => ({ x: tx - x, z: tz - z }),
       move(actor, dx, dz) { actor.x += dx; actor.z += dz; },
     };
-    const combat = createArenaCombat({ enemies, player, world, animateEnemy, onBite() {} });
+    const combat = createArenaCombat({ enemies, player, world, animateEnemy: animateGoose, onBite() {} });
+    function animateGoose(enemy, dt, attackingOrTime, speedOrAttacking, legacySpeed) {
+      const currentSignature = typeof attackingOrTime === 'boolean';
+      animateArenaGoose(enemy, dt,
+        currentSignature ? attackingOrTime : speedOrAttacking,
+        currentSignature ? speedOrAttacking : legacySpeed);
+    }
     function reset() {
-      if (enemies.length) disposeEnemy(enemies.pop());
-      const bird = createEnemy('goose', 1);
+      if (enemies.length) disposeArenaGoose(enemies.pop());
+      const bird = createArenaGoose(1);
       Object.assign(bird, { gait: 0, speed: 1.2, berserk: false, airborne: true, x: -2.4, z: -1.2,
+        home: { x: 0, z: 0 }, leash: 8, noticeRange: 12, interestGrace: 2.2,
         guardPost: { x: 0, z: 0 }, guardRange: 2.2,
         arrival: { startX: -2.4, startZ: -1.2, targetX: 0, targetZ: 0, height: 1.5, duration: 1.45, elapsed: 0 } });
       bird.root.rotation.y = Math.atan2(2.4, 1.2);

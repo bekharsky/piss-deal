@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import './promo.css';
 
 import { PROMO_TAKES as TAKES, replayKeyAt, replayRandom } from './promo-takes.js';
 import { PROMO_ARENA_RUNS } from './promo-arena-runs.js';
@@ -21,7 +22,7 @@ function takeCard(entry) {
   card.type = 'button';
   card.className = 'promo-take';
   const image = document.createElement('img');
-  image.src = `./promo/${entry.id}.webp`;
+  image.src = `/debug/promo/${entry.id}.webp`;
   image.alt = '';
   image.width = 432;
   image.height = 416;

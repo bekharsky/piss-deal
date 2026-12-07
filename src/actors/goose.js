@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
 // A barnacle goose: cream face/belly, black neck, breast, bill and feet,
 // silver-grey barred wings. One skinned draw call, shared by the whole flock.
@@ -22,7 +23,7 @@ function poseWing(wing, twist, side, open) {
   wing.quaternion.setFromAxisAngle(WING_SPREAD_AXIS, side * yaw).multiply(twist);
 }
 
-export function createGooseModel() {
+function buildGooseTemplate() {
   const pivots = [[0, 0, 0], [0, .76, .34], [-.15, .31, -.06], [.15, .31, -.06], [-WING_ROOT_X, .71, .24], [WING_ROOT_X, .71, .24]];
   const names = ['goose-body', 'goose-neck', 'goose-leg-left', 'goose-leg-right', 'goose-wing-left', 'goose-wing-right'];
   const bones = pivots.map((pivot, index) => {
@@ -175,6 +176,31 @@ export function createGooseModel() {
   mesh.boundingSphere.radius += .55;
   const scene = new THREE.Group(); scene.name = 'Barnacle goose template'; scene.add(mesh);
   return scene;
+}
+
+let gooseTemplate;
+
+// The source is built once. Each owner gets disposable geometry and materials
+// for its template, while its instances share those resources.
+export function createGooseModel() {
+  gooseTemplate ??= buildGooseTemplate();
+  const model = clone(gooseTemplate);
+  const mesh = model.children[0];
+  mesh.geometry = mesh.geometry.clone();
+  mesh.material = mesh.material.clone();
+  return model;
+}
+
+export function createGooseModelInstance(template) {
+  const model = clone(template);
+  const mesh = model.children[0];
+  return {
+    model, mesh, goose: gooseRig(model),
+    dispose() {
+      model.removeFromParent();
+      mesh.skeleton.dispose();
+    },
+  };
 }
 
 export function gooseRig(model) {
