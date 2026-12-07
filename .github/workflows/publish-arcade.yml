@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: publish-arcade
+  group: publish-arcade-v2-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
