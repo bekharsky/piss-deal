@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createSceneryModel as model } from './scenery-model.js';
+import { createMeshBatch as model } from '../models/mesh-batch.js';
 
 // Each caller owns the returned subtree and its merged geometry/materials.
 export function createFerry() {

@@ -16,6 +16,21 @@ test('a route from the hero traces clear steps around a wall to the cache', () =
   assert.ok(route.slice(1).every(({ x, z }, i) => nav.lineClear(route[i].x, route[i].z, x, z, .56)));
 });
 
+test('lazy routes use the latest origin and discard paths after the obstacles change', () => {
+  let active = [];
+  const nav = createNavigation({ bounds, dynamicColliders: () => active });
+  const cache = { x: 4.5, z: .5 };
+  nav.routeTo(4.5, .5);
+  nav.routeTo(-4.5, .5);
+  assert.deepEqual(nav.pathFrom(cache.x, cache.z)[0], { x: -4.5, z: .5 });
+  active = [{ minX: -.5, maxX: .5, minZ: -10, maxZ: 10, height: 2 }];
+  nav.refresh();
+  assert.deepEqual(nav.pathFrom(cache.x, cache.z), []);
+  nav.routeTo(-4.5, .5);
+  assert.equal(nav.pickupPoint(cache, .5), null);
+  assert.deepEqual(nav.pickupPoint({ x: -3.5, z: .5 }, .5), { x: -3.5, z: .5 });
+});
+
 test('segments cannot skip thin obstacles in either direction or at zero length', () => {
   const nav = createNavigation({ bounds, colliders: [wall] });
   for (const [a, b] of [[0, 1], [1, 0], [.125, .125], [.125, 1], [0, .125]]) {

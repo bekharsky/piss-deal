@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createSceneryModel } from './scenery-model.js';
+import { createMeshBatch } from '../models/mesh-batch.js';
 
 const baked = { vertexColors: true };
 
@@ -39,7 +39,7 @@ function lanternBearer(model, x) {
 }
 
 export function centralStation() {
-  const m = createSceneryModel('Helsinki Central railway station');
+  const m = createMeshBatch('Helsinki Central railway station');
   const { box } = m;
   box('#ae8473', 0, 3.2, -.4, 24, 6.4, 7.4);
   box('#687970', 0, 6.48, -.4, 24.2, .27, 7.65);
@@ -111,7 +111,7 @@ export function centralStation() {
   m.geometry('#497f75', new THREE.LatheGeometry([[1.9,0],[1.7,.65],[1.05,1.16],[.38,1.55],[.12,1.95]].map(([x,y]) => new THREE.Vector2(x,y)), 12).translate(tx, 17.33, tz));
   m.geometry('#405650', new THREE.ConeGeometry(.1, 1.1, 8).translate(tx, 19.76, tz));
   for (const turn of [0, -Math.PI / 2, Math.PI / 2, Math.PI]) {
-    const clock = createSceneryModel('Station clock');
+    const clock = createMeshBatch('Station clock');
     for (const [color, radius, z] of [['#52605b', 1.08, 0], ['#f4dda2', .91, .055]]) {
       clock.geometry(color, new THREE.CircleGeometry(radius, 40).translate(0, 0, z));
     }
@@ -142,7 +142,7 @@ function officeWindows(m, width, depth, x, base, floors, spacing, frame) {
 }
 
 export function postitalo() {
-  const m = createSceneryModel('Postitalo'), { box } = m;
+  const m = createMeshBatch('Postitalo'), { box } = m;
   box('#d5ab5b', 0, 3.85, 0, 16, 7.7, 10);
   box('#b18747', 0, .54, 0, 16.14, 1.08, 10.15);
   box('#b89454', 0, 7.78, 0, 16.16, .22, 10.18);
@@ -190,7 +190,7 @@ function loft(m, color, width, section, segments = 48) {
 }
 
 export function oodi() {
-  const m = createSceneryModel('Oodi library');
+  const m = createMeshBatch('Oodi library');
   const width = 32, bottom = t => 2.35 + 2.8 * Math.sin(Math.PI * t) ** 2 + 1.5 * t;
   const edge = t => 3.5 + 2.1 * Math.sin(t * Math.PI) + 1.6 * t;
   const deck = t => 6.85 + .45 * Math.cos(t * Math.PI);
@@ -229,7 +229,7 @@ export const kiasmaFront = t => 3.4 + 1.4 * Math.sin(Math.PI * t);
 export const kiasmaRoof = t => 5.5 + 2.5 * Math.sin(Math.PI * t) + 1.4 * t;
 
 export function kiasma() {
-  const m = createSceneryModel('Kiasma');
+  const m = createMeshBatch('Kiasma');
   m.box('#c6c7b6', -1.3, 2.8, -1, 17.3, 5.6, 7);
   loft(m, '#9cbbba', 19, t => [[.15, kiasmaFront(t)], [kiasmaRoof(t) - .7, kiasmaFront(t)], [kiasmaRoof(t) - .7, -3], [.15, -3]]);
   loft(m, '#839594', 19.25, t => [[kiasmaRoof(t) - .85, kiasmaFront(t) + .08], [kiasmaRoof(t) - .2, kiasmaFront(t) - .12], [kiasmaRoof(t) + .4, 2], [kiasmaRoof(t) + .48, -.3], [kiasmaRoof(t) - .8, -4.5]]);
@@ -242,7 +242,7 @@ export function kiasma() {
 }
 
 export function sanomatalo() {
-  const m = createSceneryModel('Sanomatalo');
+  const m = createMeshBatch('Sanomatalo');
   m.box('#77999e', 0, 4.55, 0, 12, 9.1, 8);
   for (const side of [-1, 1]) {
     for (let y = .2; y < 9.1; y += 1.14) {

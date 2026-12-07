@@ -12,8 +12,8 @@ registerHooks({
 });
 const THREE = await import('three');
 const { createLiquidStream, maxGroundSprayRange } = await import('../src/combat/liquid.js');
-const { ENEMY_HEALTH } = await import('../src/campaign/waves.js');
-const { createEnemy, loadEnemyModels } = await import('../src/actors/enemies.js');
+const { arenaGooseHealth } = await import('../src/arena/arena-balance.js');
+const { createArenaGoose, prepareArenaGooseModel } = await import('../src/arena/arena-goose.js');
 
 function setup(refraction = true, options = {}) {
   const scene = new THREE.Scene();
@@ -68,7 +68,7 @@ const target = (x, z, hp = 100) => ({ alive: true, x, z, hp, hitHeight: .3, size
 test('early geese take two direct hits at low and full pressure', () => {
   for (const charged of [false, true]) {
     const { advance, impacts } = setup();
-    const enemy = target(0, charged ? 7.5 : .7, ENEMY_HEALTH.goose);
+    const enemy = target(0, charged ? 7.5 : .7, arenaGooseHealth(1));
     if (charged) advance(120, true);
     for (let burst = 0; burst < 30 && enemy.alive; burst++) {
       advance(5, true, [enemy]);
@@ -81,15 +81,15 @@ test('early geese take two direct hits at low and full pressure', () => {
 });
 
 test('goose health increases by one after each three-level difficulty block', () => {
-  loadEnemyModels();
+  prepareArenaGooseModel();
   for (const [level, hp] of [[1, 2], [3, 2], [4, 3], [6, 3], [7, 4], [9, 4], [10, 5]]) {
-    assert.equal(createEnemy('goose', level).hp, hp);
+    assert.equal(createArenaGoose(level).hp, hp);
   }
 });
 
 test('one short close tap leaves an early goose needing one more hit', () => {
   const { advance, impacts } = setup();
-  const enemy = target(0, .7, ENEMY_HEALTH.goose);
+  const enemy = target(0, .7, arenaGooseHealth(1));
   advance(5, true, [enemy]);
   advance(60, false, [enemy]);
   assert.equal(impacts.length, 1);

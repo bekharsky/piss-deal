@@ -8,13 +8,50 @@ registerHooks({ resolve(specifier, context, next) {
   return next(specifier, context);
 } });
 const THREE = await import('three');
-const { createSceneryModel } = await import('../src/maps/scenery-model.js');
+const { createMeshBatch } = await import('../src/models/mesh-batch.js');
+const { createHelsinkiTramModel } = await import('../src/models/helsinki-tram.js');
 const { addTree } = await import('../src/maps/vegetation.js');
 const { registerBuilding, createBuildingVisibility } = await import('../src/world/building-visibility.js');
 const { disposeObject } = await import('../src/world/dispose.js');
 
+test('multi-colour box batches preserve vertex colours and indices beyond 16 bits', () => {
+  const batch = createMeshBatch('Large box batch');
+  for (let i = 0; i < 2731; i++) batch.box(i < 2730 ? '#ff0000' : '#0000ff', i, 0, 0, 1, 1, 1);
+  const root = batch.finish({ vertexColors: true });
+  assert.equal(root.children.length, 1);
+  const { geometry } = root.children[0];
+  const firstBlueVertex = 2730 * 24;
+  const colors = geometry.getAttribute('color');
+  assert.equal(colors.count, 2731 * 24);
+  assert.deepEqual(Array.from(colors.array.slice((firstBlueVertex - 1) * 3, (firstBlueVertex + 1) * 3)), [1, 0, 0, 0, 0, 1]);
+  assert.ok(geometry.index.array instanceof Uint32Array);
+  assert.equal(geometry.index.array.at(-2), firstBlueVertex + 23);
+  disposeObject(root);
+});
+
+test('each tram shares its front and rear sign resources and disposes them once', () => {
+  const previousDocument = globalThis.document;
+  let paints = 0;
+  globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() { paints++; } }) }) };
+  try {
+    const root = createHelsinkiTramModel('7');
+    const signs = root.children.filter(node => node.material.map);
+    assert.equal(signs.length, 2);
+    assert.equal(paints, 1);
+    assert.equal(signs[0].geometry, signs[1].geometry);
+    assert.equal(signs[0].material, signs[1].material);
+    assert.equal(signs[0].position.z, -signs[1].position.z);
+    let disposals = 0;
+    signs[0].material.map.addEventListener('dispose', () => disposals++);
+    disposeObject(root);
+    assert.equal(disposals, 1);
+  } finally {
+    globalThis.document = previousDocument;
+  }
+});
+
 test('scenery merges indexed and silhouette geometry, preserves colours and transfers ownership once', () => {
-  const model = createSceneryModel('Mixed detail');
+  const model = createMeshBatch('Mixed detail');
   const box = new THREE.BoxGeometry(), triangle = new THREE.BufferGeometry();
   triangle.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
   let disposals = 0;
@@ -28,7 +65,7 @@ test('scenery merges indexed and silhouette geometry, preserves colours and tran
   assert.equal(mesh.material.roughness, .85);
   assert.equal(model.finish(), root); assert.equal(root.children.length, 1); assert.equal(disposals, 2);
   assert.throws(() => model.box('#fff', 0, 0, 0, 1, 1, 1), /already finished/);
-  const combined = createSceneryModel('Preserved detail');
+  const combined = createMeshBatch('Preserved detail');
   combined.geometry(null, mesh.geometry.clone().rotateY(Math.PI / 2));
   combined.box('#0000ff', 2, 0, 0, 1, 1, 1);
   const result = combined.finish({ vertexColors: true });
@@ -41,7 +78,7 @@ test('scenery merges indexed and silhouette geometry, preserves colours and tran
 });
 
 test('batched facade boxes preserve the original shape and order around custom geometry', () => {
-  const model = createSceneryModel('Facade boxes');
+  const model = createMeshBatch('Facade boxes');
   const x = 1.3, y = 2.1, z = -3.2, w = 1.7, h = .8, d = .3, turn = .37;
   model.box('#ff0000', x, y, z, w, h, d, turn);
   model.box('#ff0000', 4, 5, 6, 2, 1, 3);
@@ -65,7 +102,7 @@ test('batched facade boxes preserve the original shape and order around custom g
 });
 
 test('nested facade parts fade together with unique materials and reset shadows', () => {
-  const model = createSceneryModel('House'); model.box('#abcdef', 0, 2, 0, 3, 4, 3);
+  const model = createMeshBatch('House'); model.box('#abcdef', 0, 2, 0, 3, 4, 3);
   const root = model.finish({ vertexColors: true }), mesh = root.children[0];
   const nested = new THREE.Group(); nested.add(new THREE.Mesh(mesh.geometry, mesh.material)); root.add(nested);
   const house = registerBuilding(root);
@@ -88,7 +125,7 @@ test('nested facade parts fade together with unique materials and reset shadows'
 
 test('tree variants have deterministic geometry and fit one compact scenery mesh', () => {
   for (let variant = 0; variant < 3; variant++) {
-    const build = () => { const model = createSceneryModel('Tree'); addTree(model, { height: 4.4, radius: 1.2, variant }); return model.finish({ vertexColors: true }); };
+    const build = () => { const model = createMeshBatch('Tree'); addTree(model, { height: 4.4, radius: 1.2, variant }); return model.finish({ vertexColors: true }); };
     const first = build(), second = build(), mesh = first.children[0];
     assert.equal(first.children.length, 1);
     assert.ok(mesh.geometry.getAttribute('position').count < 650, 'Small tree geometry budget');

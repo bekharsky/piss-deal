@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { addTree } from './vegetation.js';
 import { addChristmasDecorations } from './christmas-decor.js';
-import { createSceneryModel as model } from './scenery-model.js';
+import { createMeshBatch as model } from '../models/mesh-batch.js';
 
 function sphere(m, colour, x, y, z, r, scale = [1, 1, 1]) {
   m.geometry(colour, new THREE.SphereGeometry(r, 8, 6).scale(...scale).translate(x, y, z));

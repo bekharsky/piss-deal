@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { createMap } from '../world/map.js';
 import { registerBuilding } from '../world/building-visibility.js';
-import { createSceneryModel } from './scenery-model.js';
-import { createTram } from './tram.js';
+import { createMeshBatch } from '../models/mesh-batch.js';
+import { createArenaTram } from '../arena/arena-tram.js';
 import { buildStationStreet, STATION_TRAM_Z } from './station-street.js';
 import { addTree } from './vegetation.js';
 import { centralStation, kiasma, kiasmaFront, kiasmaRoof, oodi, postitalo, sanomatalo } from './station-landmarks.js';
@@ -80,7 +80,7 @@ function buildDistrict(root) {
   obstacle(-6, -43.3, 30.7, 5.2, 9.6);
   root.add(plazaFloor());
   buildStationStreet(root, centralStationMap.bounds, obstacle, place);
-  const m = createSceneryModel('Elielinaukio and Kansalaistori street furniture'), { box } = m;
+  const m = createMeshBatch('Elielinaukio and Kansalaistori street furniture'), { box } = m;
   // Granite bands lead north between the post office and station, opening
   // onto a fan of paving joints in front of the library.
   for (const x of [-8.9, -8.55, -.5]) box('#9a978b', x, -.022, -8.1, .09, .024, 37.8);
@@ -211,7 +211,7 @@ function buildDistrict(root) {
       { from: [13, 6.5, -13], to: [7, 6.5, -30], sag: .7, spacing: 1.15, lanternSpacing: 2.8, figureSpacing: 8 },
     ],
   });
-  const tram = createTram(root, { z: STATION_TRAM_Z, extent: 68, initialWait: 10 });
+  const tram = createArenaTram(root, { z: STATION_TRAM_Z, extent: 68, initialWait: 10 });
   let previousCell = null;
   const tramColliders = [[], [tram.collider]];
   return {

@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { createSceneryModel } from '../maps/scenery-model.js';
-import { animateGoose, createGooseModel, gooseRig } from '../actors/goose.js';
+import { createMeshBatch } from '../models/mesh-batch.js';
+import { animateGoose, createGooseModel, createGooseModelInstance } from '../actors/goose.js';
 import { createTrafficModel, animateTraffic } from './traffic-models.js';
 import { RUN_LANES, TRAFFIC_COLORS, TRAFFIC_CAPACITY, ROADWORK_TYPES, RUNNER_IMPACT_PAUSE } from './course.js';
 import { isCameo } from '../actors/cameos/cameo-roster.js';
@@ -29,7 +28,7 @@ export function createRunnerTraffic(root, name, { riderKinds = ['bike', 'scooter
   root.add(templateRoot);
   function addTemplate(kind, color) {
     const template = kind === 'goose' ? createGooseModel() : createTrafficModel(kind, color);
-    if (kind === 'goose') { template.name = 'goose goose'; template.scale.setScalar(.88); }
+    if (kind === 'goose') { template.name = 'Runner goose template'; template.scale.setScalar(.88); }
     const materials = prepareFadingMaterials(template);
     if (isCameo(kind)) cameoAppearance.set(template, materials);
     templates.set(`${color} ${kind}`, template);
@@ -94,12 +93,13 @@ export function createRunnerTraffic(root, name, { riderKinds = ['bike', 'scooter
         const template = templates.get(key);
         if (!template) throw new Error(`Unknown traffic model: ${key}`);
         if (goosePoses[i]) {
-          object.children[0].traverse(node => { if (node.isSkinnedMesh) node.skeleton.dispose(); });
+          goosePoses[i].dispose();
           goosePoses[i] = null;
         }
         object.clear();
-        const variant = cameo ? template : goose ? clone(template) : template.clone(true);
-        if (goose) goosePoses[i] = { goose: gooseRig(variant), body: variant, gait: 0 };
+        const gooseInstance = goose ? createGooseModelInstance(template) : null;
+        const variant = cameo ? template : gooseInstance?.model ?? template.clone(true);
+        if (gooseInstance) goosePoses[i] = { ...gooseInstance, body: variant, gait: 0 };
         if (!cameo) variant.traverse(node => {
           if (node.isMesh && node.material.vertexColors && node.material.side === material.side) node.material = material;
         });
@@ -152,7 +152,7 @@ export function createRunnerTraffic(root, name, { riderKinds = ['bike', 'scooter
 }
 
 export function createRunnerFinish(root, name, length) {
-  const finish = createSceneryModel(`${name} finish`);
+  const finish = createMeshBatch(`${name} finish`);
   for (let row = 0; row < 2; row++) for (let col = 0; col < 12; col++) finish.box((row + col) % 2 ? '#e1ddc2' : '#354d50', (col - 5.5) * .8, .055, row * .8, .8, .02, .8);
   const finishLine = finish.finish({ vertexColors: true }); finishLine.visible = false; root.add(finishLine);
   return { update(state) {

@@ -137,6 +137,15 @@ test('nearby enemies still separate while distant enemies leave steering unchang
   assert.equal(distant.z, 8, 'A distant actor does not add separation');
 });
 
+test('a navigation clamp beyond the proposed step still checks spacing against other geese', () => {
+  const first = { ...enemy(3), home: { x: 3, z: 0 }, interest: 4, interestGrace: 4, leash: 20 };
+  const other = enemy(9);
+  const { combat, world } = fixture([first, other], 5, () => 10);
+  world.move = actor => { actor.x = 9; };
+  combat.update(.1, 1);
+  assert.equal(first.x, 3);
+});
+
 test('geese sprint after a retreating hero and turn quickly around a corner', () => {
   const actor = { ...enemy(-6), speed: 1.2 };
   const { combat, player, world } = fixture([actor]);

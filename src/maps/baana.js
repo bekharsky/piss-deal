@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createMap } from '../world/map.js';
 import { addTree } from './vegetation.js';
-import { createSceneryModel } from './scenery-model.js';
+import { createMeshBatch } from '../models/mesh-batch.js';
 import { createRunnerTraffic, createRunnerFinish } from '../runner/track-renderer.js';
 import { BAANA_LENGTH } from '../runner/course.js';
 import { CAMEO_KINDS } from '../actors/cameos/cameo-roster.js';
@@ -46,7 +46,7 @@ function buildBaana(root) {
   const random = () => ((seed = seed * 16807 % 2147483647) - 1) / 2147483646;
   for (let section = 0; section < 5; section++) {
     const hasBridge = section === 1 || section === 4;
-    const scenery = createSceneryModel('Baana cutting section'), { box } = scenery;
+    const scenery = createMeshBatch('Baana cutting section'), { box } = scenery;
     box('#69746f', 0, -.12, 0, 16, .2, 32);
     box('#48565c', 0, -.015, 0, 10, .08, 32);
     for (const x of [-5.85, 5.85]) box('#a5aaa0', x, .015, 0, 1.6, .09, 32);
@@ -147,7 +147,7 @@ function buildBaana(root) {
     });
     root.add(group); sections.push(group);
     if (hasBridge) {
-      const bridge = createSceneryModel('Baana road bridge');
+      const bridge = createMeshBatch('Baana road bridge');
       bridge.box('#c0c2b0', 0, 7.1, 0, 19, .85, 4.8);
       bridge.box('#515f61', 0, 7.56, 0, 19, .08, 4.3);
       for (const side of [-1, 1]) {

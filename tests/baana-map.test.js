@@ -34,7 +34,7 @@ test('Baana recycles scenery and traffic with bounded geometry and all rider col
   for (const object of pool.filter(node => node.visible)) assert.equal(object.children.length, 1);
   map.reset(); assert.equal(pool.some(node => node.visible), false);
   assert.deepEqual(templates.children.map(node => node.name).filter(Boolean).sort(), [
-    'goose goose',
+    'Runner goose template',
     ...CAMEO_KINDS.map(kind => 'cameo ' + kind),
     ...['blue', 'green', 'red'].flatMap(color => [color + ' bike', color + ' scooter']),
     ...['barrier', 'cone', 'tractor', 'trench'].map(kind => 'roadwork ' + kind),

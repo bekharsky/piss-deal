@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createSceneryModel } from '../../maps/scenery-model.js';
+import { createMeshBatch } from '../../models/mesh-batch.js';
 import { animateCameoHead, createCameoHead, createCameoNeck } from './cameo-caricatures.js';
 
 import { CAMEO_LOOKS as LOOKS, STUMBLE_DURATION } from './cameo-roster.js';
@@ -93,7 +93,7 @@ function body(model, look) {
 function limbs(root, look, shoulderDrop = 0) {
   const sole = look.formal ? '#383331' : '#c9c5ad';
   for (const side of [-1, 1]) {
-    const leg = createSceneryModel(`${look.name} leg ${side}`);
+    const leg = createMeshBatch(`${look.name} leg ${side}`);
     // Broad thigh, tucked knee and trouser hem give a running leg a distinct silhouette.
     leg.geometry(look.trousers, new THREE.LatheGeometry([
       new THREE.Vector2(.095, -.55), new THREE.Vector2(.116, -.34),
@@ -102,7 +102,7 @@ function limbs(root, look, shoulderDrop = 0) {
     const legRoot = leg.finish({ vertexColors: true });
     legRoot.position.set(side * .16, 1.21, 0);
     legRoot.userData.stride = side;
-    const shin = createSceneryModel(`${look.name} knee ${side}`);
+    const shin = createMeshBatch(`${look.name} knee ${side}`);
     oval(shin, look.trousers, 0, 0, 0, .10, .11, .105);
     shin.geometry(look.trousers, new THREE.LatheGeometry([
       new THREE.Vector2(.095, -.50), new THREE.Vector2(.083, -.45),
@@ -116,13 +116,13 @@ function limbs(root, look, shoulderDrop = 0) {
     legRoot.add(knee);
     root.add(legRoot);
 
-    const arm = createSceneryModel(`${look.name} arm ${side}`);
+    const arm = createMeshBatch(`${look.name} arm ${side}`);
     oval(arm, look.jacket, 0, -.04, 0, .105, .13, .12);
     rod(arm, look.jacket, [0, -.06, 0], [0, -.37, 0], .105, .083);
     const armRoot = arm.finish({ vertexColors: true });
     armRoot.position.set(side * .34, 2.05 - shoulderDrop, 0);
     armRoot.userData.swing = -side;
-    const forearm = createSceneryModel(`${look.name} elbow ${side}`);
+    const forearm = createMeshBatch(`${look.name} elbow ${side}`);
     rod(forearm, look.jacket, [0, 0, 0], [0, -.30, 0], .085, .067);
     if (look.formal) rod(forearm, look.shirt, [0,-.285,0], [0,-.325,0], .070, .066);
     oval(forearm, look.skin, 0, -.35, 0, .077, .10, .068);
@@ -143,7 +143,7 @@ export function createCameoModel(kind) {
   root.userData.character = kind;
   root.userData.style = 'sculpted-3d';
   root.scale.set(...look.scale);
-  const costume = createSceneryModel(`${look.name} body`);
+  const costume = createMeshBatch(`${look.name} body`);
   body(costume, look, kind);
   const jacket = costume.finish({ vertexColors: true, roughness: .95 });
   root.add(jacket);

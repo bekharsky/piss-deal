@@ -3,8 +3,8 @@ import { registerBuilding } from '../world/building-visibility.js';
 import { createMap } from '../world/map.js';
 import { overlaps } from '../world/navigation.js';
 import { addFacadeDetails, addPitchedRoof } from './facade-details.js';
-import { createSceneryModel } from './scenery-model.js';
-import { createTram } from './tram.js';
+import { createMeshBatch } from '../models/mesh-batch.js';
+import { createArenaTram } from '../arena/arena-tram.js';
 import { createCathedral, createCathedralSteps, createAlexanderMonument } from './senate-landmarks.js';
 import { addChristmasDecorations } from './christmas-decor.js';
 
@@ -38,7 +38,7 @@ export const senateSquareMap = {
 
 function buildSenateSquare(root) {
   const colliders = [], buildings = [];
-  const street = createSceneryModel('Senate Square street furniture');
+  const street = createMeshBatch('Senate Square street furniture');
   let seed = 128;
   const random = () => ((seed = seed * 16807 % 2147483647) - 1) / 2147483646;
   const obstacle = (x, z, w, d, height) => colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, height });
@@ -96,7 +96,7 @@ function buildSenateSquare(root) {
   obstacle(0, -35, 22.8, 16.3, 18.9);
 
   function facade(name, x, z, width, depth, height, color, turn = 0, { grand = false, backdrop = false } = {}) {
-    const building = createSceneryModel(name);
+    const building = createMeshBatch(name);
     const { box } = building;
     const front = depth / 2;
     box(color, 0, height / 2, 0, width, height, depth);
@@ -192,11 +192,11 @@ function buildSenateSquare(root) {
     );
     obstacle(x, z, 1.8, 1.8, .34);
   }
-  const market = createSceneryModel('Senate Square market rows');
+  const market = createMeshBatch('Senate Square market rows');
   const crates = ['#dfa45c', '#bc614c', '#7e9a57'];
   for (const side of [-1, 1]) for (const [index, z] of [-10, -4.5, 1, 6.5].entries()) {
     const x = side * 17, turn = -side * Math.PI / 2;
-    const stall = createSceneryModel('Market stall');
+    const stall = createMeshBatch('Market stall');
     for (const px of [-1.5, 1.5]) for (const pz of [-1, 1]) stall.box('#795b40', px, 1.22, pz, .1, 2.44, .1);
     stall.box('#916845', 0, .55, .55, 3.2, 1.1, .85);
     stall.box('#b18a57', 0, 1.12, .55, 3.5, .14, 1.1);
@@ -255,7 +255,7 @@ function buildSenateSquare(root) {
   }
   // Match the harbor's visible perimeter on every exposed edge. Solid buildings
   // and the church terrace already mark their sections of the boundary.
-  const boundary = createSceneryModel('Senate Square boundary');
+  const boundary = createMeshBatch('Senate Square boundary');
   const { minX, maxX, minZ, maxZ } = senateSquareMap.bounds;
   const width = maxX - minX, depth = maxZ - minZ;
   for (const x of [minX, maxX]) boundary.box('#c2c7b8', x, .025, (minZ + maxZ) / 2, .22, .05, depth);
@@ -307,7 +307,7 @@ function buildSenateSquare(root) {
     ],
   });
 
-  const tram = createTram(root, { z: TRAM_Z, display: '7', extent: 44, initialWait: 8 });
+  const tram = createArenaTram(root, { z: TRAM_Z, display: '7', extent: 44, initialWait: 8 });
   let tramCell = null;
   const tramColliders = [[], [tram.collider]];
   return {

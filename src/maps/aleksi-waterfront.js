@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createSceneryModel as model } from './scenery-model.js';
+import { createMeshBatch as model } from '../models/mesh-batch.js';
 import { createFerry } from './ferry.js';
 import { createTramTurn } from '../runner/tram-route.js';
 import { TRAM_LANES } from '../runner/course.js';

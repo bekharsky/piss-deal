@@ -7,7 +7,8 @@ import { createSleighAssembly } from '../src/cinematics/sleigh-assembly.js';
 import { createSleighIntro } from '../src/cinematics/sleigh-intro.js';
 import { createVictoryFlight } from '../src/cinematics/victory-flight.js';
 import { randomSleighCachePoint, sleighGuardPosts, spacedGuardPosts } from '../src/arena/sleigh-search.js';
-import { arenaBalance, OPENING_GOOSE_RADIUS, placeArenaBonuses, placeArenaPatrols, placeOpeningGeese } from '../src/arena/arena-layout.js';
+import { arenaBalance } from '../src/arena/arena-balance.js';
+import { OPENING_GOOSE_RADIUS, placeArenaBonuses, placeArenaPatrols, placeOpeningGeese } from '../src/arena/arena-layout.js';
 import { maps } from '../src/maps/index.js';
 import { createGameCamera } from '../src/world/game-camera.js';
 

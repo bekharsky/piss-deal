@@ -103,7 +103,7 @@ export function createNavigation({ bounds, colliders = [], dynamicColliders = ()
   const cell = (x, z) => clamp(Math.floor(z - originZ), 0, depth - 1) * width + clamp(Math.floor(x - originX), 0, width - 1);
   const coords = i => ({ x: i % width + originX + .5, z: Math.floor(i / width) + originZ + .5 });
   const neighbours = i => [i % width > 0 ? i - 1 : -1, i % width < width - 1 ? i + 1 : -1, i >= width ? i - width : -1, i < cells - width ? i + width : -1].filter(n => n >= 0);
-  let lastCell = -1;
+  let routeTarget = -1, floodedTarget = null;
   const homeRoutes = new Map();
   // Use the same strict edges as overlaps() when rasterizing collider bounds.
   function closeCells(grid, collider) {
@@ -125,17 +125,22 @@ export function createNavigation({ bounds, colliders = [], dynamicColliders = ()
     homeRoutes.clear();
     open.set(staticOpen);
     for (const collider of dynamicColliders()) closeCells(open, collider);
-    lastCell = -1;
-    distances.fill(-1);
+    routeTarget = -1;
+    floodedTarget = null;
   }
   function routeTo(x, z) {
-    const target = nearestOpenCell(x, z);
-    if (target === lastCell) return;
-    lastCell = target;
-    flood(target, distances);
+    routeTarget = nearestOpenCell(x, z);
   }
-  // Read a path back to the current route origin without rebuilding the field.
+  function ensurePlayerRoute() {
+    // Direct pursuit doesn't need a flood field. Rebuild only when a query
+    // reads it, using the latest destination and obstacle grid.
+    if (routeTarget === floodedTarget) return;
+    flood(routeTarget, distances);
+    floodedTarget = routeTarget;
+  }
+  // Read a path back to the current route origin.
   function pathFrom(x, z) {
+    ensurePlayerRoute();
     let current = cell(x, z);
     if (distances[current] < 0) return [];
     const path = [{ x, z }];
@@ -192,7 +197,7 @@ export function createNavigation({ bounds, colliders = [], dynamicColliders = ()
         flood(target, field);
         homeRoutes.set(target, field);
       }
-    }
+    } else ensurePlayerRoute();
     const here = cell(x, z);
     let next = -1, best = Infinity;
     for (const i of [here, ...neighbours(here)]) if (open[i] && field[i] >= 0) {
@@ -223,6 +228,7 @@ export function createNavigation({ bounds, colliders = [], dynamicColliders = ()
     return { x: 0, z: 0 };
   }
   function spawnPoint(player, index, count, ringStart = 7) {
+    ensurePlayerRoute();
     for (let tries = 0; tries < 100; tries++) {
       const angle = index / count * Math.PI * 2 + tries * .41;
       const distance = ringStart + Math.random() * 4;
@@ -242,6 +248,7 @@ export function createNavigation({ bounds, colliders = [], dynamicColliders = ()
     return fallback;
   }
   function pickupPoint({ x, z, jitter = 0 }, radius) {
+    ensurePlayerRoute();
     for (let attempt = 0; attempt < (jitter ? 12 : 0); attempt++) {
       const px = x + (Math.random() - .5) * jitter, pz = z + (Math.random() - .5) * jitter;
       if (!blocked(px, pz, radius) && distances[cell(px, pz)] >= 0) return { x: px, z: pz };

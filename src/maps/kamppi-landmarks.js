@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { addFacadeDetails } from './facade-details.js';
-import { createSceneryModel } from './scenery-model.js';
+import { createMeshBatch } from '../models/mesh-batch.js';
 
 // Original procedural scenery, guided by the Narinkkatori photo references in README.
 export function createKamppiCentre() {
-  const model = createSceneryModel('Kamppi shopping centre');
+  const model = createMeshBatch('Kamppi shopping centre');
   const { box } = model;
   const frame = '#a5b7ba', dark = '#34484d';
   box('#6c797a', 0, 5.8, 0, 44, 11.6, 10);
@@ -60,7 +60,7 @@ export function createKamppiCentre() {
 }
 
 export function createKamppiChapel() {
-  const model = createSceneryModel('Kamppi Chapel of Silence');
+  const model = createMeshBatch('Kamppi Chapel of Silence');
   // A tapered, slightly asymmetric oval bowl, with horizontal spruce-board courses.
   // This is a closed volume; its lower glass vestibule faces the square.
   function ovalBand(y0, y1, color, extra = 0) {
@@ -104,7 +104,7 @@ export function createKamppiChapel() {
 }
 
 export function createEntrepreneursMonument() {
-  const model = createSceneryModel('Entrepreneurs monument');
+  const model = createMeshBatch('Entrepreneurs monument');
   // An interpretation of Eva Löfdahl's open aluminium lattice and suspended stone.
   const rod = (a, b) => {
     const start = new THREE.Vector3(...a), end = new THREE.Vector3(...b), delta = end.sub(start);
@@ -137,7 +137,7 @@ export function createEntrepreneursMonument() {
 }
 
 export function createKasarmi() {
-  const model = createSceneryModel('Kulttuurikasarmi');
+  const model = createMeshBatch('Kulttuurikasarmi');
   const { box } = model;
   box('#dfc78e', 0, 2.65, 0, 50, 5.3, 8.6);
   box('#90968a', 0, .25, 0, 50.1, .5, 8.7);
@@ -181,7 +181,7 @@ export function lasipalatsiWallSpans(halfWidth, passages) {
 export function createLasipalatsi() {
   // Separate wings have their own fade bounds; the open courtyard stays visible.
   function wing(name, x, z, width, depth, height, turn = 0, passages = []) {
-    const model = createSceneryModel(name), { box } = model;
+    const model = createMeshBatch(name), { box } = model;
     const solidSpans = lasipalatsiWallSpans(width / 2, passages);
     for (const [start, end] of solidSpans) {
       const middle = (start + end) / 2, span = end - start;
@@ -228,12 +228,12 @@ export function createLasipalatsi() {
 }
 
 export function createLasipalatsiClockTower() {
-  const model = createSceneryModel('Lasipalatsi clock tower'), { box } = model;
+  const model = createMeshBatch('Lasipalatsi clock tower'), { box } = model;
   box('#dadfce', 0, 1.25, 0, 1.8, 2.5, 1.8);
   model.geometry('#e3e6d6', new THREE.CylinderGeometry(.64, .8, 4.2, 24).translate(0, 3.2, 0));
   box('#ebe9d4', 0, 5.1, 0, 2.15, 1.65, 2.15);
   for (const turn of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
-    const face = new THREE.Group(), clock = createSceneryModel('Clock face');
+    const face = new THREE.Group(), clock = createMeshBatch('Clock face');
     clock.geometry('#a86650', new THREE.CylinderGeometry(.47, .47, .05, 32).rotateX(Math.PI / 2));
     clock.geometry('#ece6cd', new THREE.CircleGeometry(.4, 32).translate(0, 0, .035));
     for (let hour = 0; hour < 12; hour++) {
@@ -269,7 +269,7 @@ export function createLasipalatsiClockTower() {
 }
 
 export function createAmosRexMound(x, z, radius, height) {
-  const model = createSceneryModel('Amos Rex skylight mound');
+  const model = createMeshBatch('Amos Rex skylight mound');
   const segments = 48, rings = 16, positions = [], uvs = [], indices = [];
   const topRadius = radius * .29;
   for (let row = 0; row <= rings; row++) {
@@ -307,14 +307,14 @@ export function createAmosRexMound(x, z, radius, height) {
 }
 
 export function createKamppiCityBlock({ name, x, z, width, depth, height, color, turn = 0, glass = false }) {
-  const model = createSceneryModel(name), { box } = model;
+  const model = createMeshBatch(name), { box } = model;
   box(color, 0, height / 2, 0, width, height, depth);
   box('#858d84', 0, .24, 0, width + .12, .48, depth + .12);
   box('#d2d1bb', 0, height - .15, 0, width + .25, .2, depth + .25);
   box('#63736e', 0, height + .1, 0, width + .35, .3, depth + .35);
   const glazing = ['#68888f', '#7d9a9e', '#597b82', '#94acaa'];
   function facade(length, front, rotation) {
-    const wall = createSceneryModel('City facade');
+    const wall = createMeshBatch('City facade');
     const columns = Math.floor((length - 1) / 1.7);
     for (let row = 0; row < Math.floor((height - .8) / 1.55); row++) {
       const y = 1.25 + row * 1.55;

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CAMEO_KINDS } from '../actors/cameos/cameo-roster.js';
 import { createMap } from '../world/map.js';
 import { addTree } from './vegetation.js';
-import { createSceneryModel as model } from './scenery-model.js';
+import { createMeshBatch as model } from '../models/mesh-batch.js';
 import { createRunnerTraffic, createRunnerFinish } from '../runner/track-renderer.js';
 import { TRAM_LANES, TRAFFIC_CAPACITY } from '../runner/course.js';
 import { ALEKSI_LANDMARKS, createAleksiLandmarks, createAleksiFacade as facade, remainingFacadeSpans } from './aleksi-landmarks.js';

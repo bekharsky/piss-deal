@@ -9,10 +9,11 @@ registerHooks({ resolve(specifier, context, nextResolve) {
 } });
 const THREE = await import('three');
 const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-const { loadEnemyModels, createEnemy, animateEnemy, disposeEnemy } = await import('../src/actors/enemies.js');
-const { animateGoose, createGooseModel, gooseRig } = await import('../src/actors/goose.js');
+const { prepareArenaGooseModel, createArenaGoose, animateArenaGoose, disposeArenaGoose } = await import('../src/arena/arena-goose.js');
+const { animateGoose, createGooseModel, createGooseModelInstance, gooseRig } = await import('../src/actors/goose.js');
 const { createLiquidStream } = await import('../src/combat/liquid.js');
-const { ENEMY_HEALTH } = await import('../src/campaign/waves.js');
+const { arenaGooseHealth } = await import('../src/arena/arena-balance.js');
+const { disposeObject } = await import('../src/world/dispose.js');
 
 test('goose wings fold flat along the flanks and open with the barred faces up', () => {
   const model = createGooseModel();
@@ -62,10 +63,10 @@ test('geese load without model downloads and share geometry with independent ani
   context.mock.method(Math, 'random', () => .5);
   const loaded = [];
   context.mock.method(GLTFLoader.prototype, 'loadAsync', async url => { loaded.push(url); });
-  loadEnemyModels();
+  prepareArenaGooseModel();
   assert.deepEqual(loaded, []);
-  assert.deepEqual(ENEMY_HEALTH, { goose: 2 });
-  const first = createEnemy('goose', 1), second = createEnemy('goose', 1);
+  assert.equal(arenaGooseHealth(1), 2);
+  const first = createArenaGoose(1), second = createArenaGoose(1);
   assert.ok([first, second].every(goose => goose.speed >= .92 && goose.speed <= 1.07));
   const meshes = enemy => { const result = []; enemy.model.traverse(node => { if (node.isMesh) result.push(node); }); return result; };
   const a = meshes(first), b = meshes(second);
@@ -80,16 +81,16 @@ test('geese load without model downloads and share geometry with independent ani
   assert.ok(first.size >= bounds.x / 2 && first.size < .5, 'Collision shrinks with the body');
 
   first.gait = 0;
-  animateEnemy(first, .1, 1, false);
+  animateArenaGoose(first, .1, false);
   assert.ok(first.goose.legs[0].rotation.x * first.goose.legs[1].rotation.x < 0);
   assert.equal(Math.abs(second.goose.legs[0].rotation.x), 0);
   const walkNeck = first.goose.neck.rotation.x;
-  for (let i = 0; i < 30; i++) animateEnemy(first, 1 / 60, 1, true);
+  for (let i = 0; i < 30; i++) animateArenaGoose(first, 1 / 60, true);
   assert.ok(first.goose.neck.rotation.x > walkNeck + .4);
-  first.hit = .18; animateEnemy(first, .01, 1, true);
+  first.hit = .18; animateArenaGoose(first, .01, true);
   assert.equal(a[0].material.emissive.getHexString(), 'ffe58c');
   assert.equal(b[0].material.emissive.getHexString(), '000000');
-  first.hit = 0; animateEnemy(first, .01, 1, false);
+  first.hit = 0; animateArenaGoose(first, .01, false);
   assert.equal(a[0].material.emissive.getHexString(), '000000');
 
   let geometryDisposals = 0, materialDisposals = 0, firstDisposals = 0, secondDisposals = 0;
@@ -98,9 +99,9 @@ test('geese load without model downloads and share geometry with independent ani
   material.addEventListener('dispose', () => materialDisposals++);
   context.mock.method(a[0].skeleton, 'dispose', () => firstDisposals++);
   context.mock.method(b[0].skeleton, 'dispose', () => secondDisposals++);
-  disposeEnemy(first);
+  disposeArenaGoose(first);
   assert.equal(firstDisposals, 1); assert.equal(secondDisposals, 0);
-  animateEnemy(second, .1, 1, false); disposeEnemy(second);
+  animateArenaGoose(second, .1, false); disposeArenaGoose(second);
   assert.equal(secondDisposals, 1);
   assert.equal(geometryDisposals, 0); assert.equal(materialDisposals, 0);
 
@@ -108,7 +109,7 @@ test('geese load without model downloads and share geometry with independent ani
 
 test('the goose body can be hit by both short and charged ground spray using its actual collision profile', () => {
   for (const charged of [false, true]) {
-    const enemy = createEnemy('goose', 1); enemy.x = 0; enemy.z = charged ? 7.5 : .7;
+    const enemy = createArenaGoose(1); enemy.x = 0; enemy.z = charged ? 7.5 : .7;
     const impacts = [], emitter = new THREE.Object3D(); emitter.position.y = 1.23;
     const stream = createLiquidStream(new THREE.Scene(), { lineClear3D: () => true }, (target, direction, impact) => {
       impacts.push(impact); target.hp -= impact.damage; target.alive = target.hp > 0;
@@ -122,6 +123,37 @@ test('the goose body can be hit by both short and charged ground spray using its
     }
     assert.equal(enemy.alive, false);
     assert.equal(impacts.length, 2); assert.ok(impacts.every(impact => !impact.groundSplash));
-    disposeEnemy(enemy);
+    disposeArenaGoose(enemy);
   }
+});
+
+test('runner goose templates share instance geometry and survive an arena or map reload independently', () => {
+  const arena = createArenaGoose(1);
+  const template = createGooseModel();
+  const first = createGooseModelInstance(template), second = createGooseModelInstance(template);
+  const root = new THREE.Group();
+  root.add(template, first.model, second.model);
+  assert.equal(first.mesh.geometry, second.mesh.geometry);
+  assert.equal(first.mesh.material, second.mesh.material);
+  assert.notEqual(first.mesh.skeleton, second.mesh.skeleton);
+  assert.notEqual(first.mesh.material, arena.mesh.material);
+  assert.notEqual(first.mesh.geometry, arena.mesh.geometry);
+  assert.deepEqual(first.mesh.geometry.attributes.position.array, arena.mesh.geometry.attributes.position.array);
+  let runnerGeometryDisposals = 0, arenaGeometryDisposals = 0;
+  let firstSkeletonDisposals = 0, secondSkeletonDisposals = 0;
+  first.mesh.geometry.addEventListener('dispose', () => runnerGeometryDisposals++);
+  arena.mesh.geometry.addEventListener('dispose', () => arenaGeometryDisposals++);
+  first.mesh.skeleton.dispose = () => firstSkeletonDisposals++;
+  second.mesh.skeleton.dispose = () => secondSkeletonDisposals++;
+  first.dispose();
+  assert.equal(first.model.parent, null);
+  assert.equal(firstSkeletonDisposals, 1);
+  assert.equal(secondSkeletonDisposals, 0);
+  assert.equal(runnerGeometryDisposals, 0);
+  disposeObject(root);
+  assert.equal(firstSkeletonDisposals, 1);
+  assert.equal(secondSkeletonDisposals, 1);
+  assert.equal(runnerGeometryDisposals, 1);
+  assert.equal(arenaGeometryDisposals, 0);
+  disposeArenaGoose(arena);
 });

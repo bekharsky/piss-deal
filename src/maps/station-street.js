@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { createSceneryModel } from './scenery-model.js';
+import { createMeshBatch } from '../models/mesh-batch.js';
 
 export const STATION_TRAM_Z = 14;
 
 export function buildStationStreet(root, bounds, obstacle, place) {
-  const street = createSceneryModel('Kaivokatu tramway'), { box } = street;
+  const street = createMeshBatch('Kaivokatu tramway'), { box } = street;
   const track = STATION_TRAM_Z, length = 152;
   box('#636b69', 0, -.029, track, length, .028, 5.8);
   box('#a09d90', 0, -.013, track, length, .022, 3.72);
@@ -33,7 +33,7 @@ export function buildStationStreet(root, bounds, obstacle, place) {
     box('#aa9679', x, 4.12, track, .14, .21, .14);
     obstacle(x, z, .23, .23, 5.15);
   }
-  const stop = createSceneryModel('Station tram shelter');
+  const stop = createMeshBatch('Station tram shelter');
   const stopX = -16.8, stopZ = track + 4.9;
   stop.box('#465c58', 0, 2.89, 0, 7.7, .19, 2.05);
   stop.box('#e6cd93', 0, 2.75, -.78, 7.45, .075, .18);
@@ -59,7 +59,7 @@ export function buildStationStreet(root, bounds, obstacle, place) {
   obstacle(signX, signZ, .14, .14, 3.22);
   root.add(street.finish({ vertexColors: true }));
 
-  const edge = createSceneryModel('Station district perimeter');
+  const edge = createMeshBatch('Station district perimeter');
   const { minX, maxX, minZ, maxZ } = bounds;
   // Railings sit on the limit of movement itself. The low kerb and the
   // breaks at either end of the tram street keep the track unobstructed.
@@ -87,7 +87,7 @@ export function buildStationStreet(root, bounds, obstacle, place) {
 
   // Outer blocks wrap the side streets and library plaza beyond the railings.
   // Set the upper floors back and leave both tram portals open.
-  const blocks = createSceneryModel('Kaivokatu street fronts');
+  const blocks = createMeshBatch('Kaivokatu street fronts');
   for (const [x, z, width, floors, color, depth = 9] of [
     [minX - 11, 1, 16, 5, '#bfae96'], [maxX + 13, 2, 18, 4, '#bdab97'],
     [minX - 12, 27, 18, 4, '#b3a99b'], [maxX + 12, 27, 17, 5, '#b7ae92'],

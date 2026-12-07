@@ -80,7 +80,10 @@ export function createPromoTeaser(shell, { onShot, onStop }) {
     <p class="promo-teaser-caption" hidden></p>
     <div class="promo-teaser-end" hidden>
       <h1>Piss <strong>Deal</strong></h1>
-      <a href="https://piss-deal.online/">piss-deal.online</a>
+      <a href="https://piss-deal.online/">
+        <span class="promo-teaser-cta">Help Santa!</span>
+        <span class="promo-teaser-address">piss-deal.online</span>
+      </a>
     </div>
     <div class="promo-teaser-controls">
       <button type="button" disabled>Loading teaser…</button>

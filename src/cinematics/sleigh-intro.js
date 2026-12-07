@@ -3,7 +3,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { harborMap } from '../maps/harbor.js';
 import { senateSquareMap } from '../maps/senate-square.js';
 import { createJoulupukki } from '../models/joulupukki.js';
-import { createSceneryModel } from '../maps/scenery-model.js';
+import { createMeshBatch } from '../models/mesh-batch.js';
 import { createBurstEffects } from '../combat/burst-effects.js';
 import { disposeObject } from '../world/dispose.js';
 import { animateHero } from '../actors/hero.js';
@@ -37,7 +37,7 @@ function fadeModel(model, materials, opacity) {
 }
 
 function createIntroDrone() {
-  const frame = createSceneryModel('Delivery drone');
+  const frame = createMeshBatch('Delivery drone');
   frame.box('#465264', 0, 0, 0, 1.52, .48, 1.08);
   frame.box('#b8cad6', 0, .18, 0, 1.30, .19, .89);
   frame.box('#d67549', 0, -.35, .04, 1.20, .33, .91);
@@ -178,8 +178,8 @@ function lightCity(scene) {
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -.16;
   scene.add(ground);
-  const skyline = createSceneryModel('Helsinki night skyline');
-  const windows = createSceneryModel('Lit windows and street lamps');
+  const skyline = createMeshBatch('Helsinki night skyline');
+  const windows = createMeshBatch('Lit windows and street lamps');
   const amber = ['#ffc178', '#e68d57', '#ffd59b'];
   const masonry = ['#2c354d', '#354256', '#29354b', '#48424e'];
   for (let row = 0; row < 16; row++) for (let i = 0; i < 24; i++) {

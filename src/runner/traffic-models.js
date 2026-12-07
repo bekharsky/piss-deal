@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createSceneryModel } from '../maps/scenery-model.js';
+import { createMeshBatch } from '../models/mesh-batch.js';
 import { TRAM_CAR_OFFSET } from './tram-route.js';
 import { createCameoModel, animateCameo } from '../actors/cameos/cameo-models.js';
 import { isCameo } from '../actors/cameos/cameo-roster.js';
@@ -41,7 +41,7 @@ export function createTrafficModel(kind, color) {
 function buildTrafficModel(kind, color) {
   if (kind === 'tram') return createRunnerTram();
   if (isCameo(kind)) return createCameoModel(kind);
-  const model = createSceneryModel(`${color} ${kind}`), { box } = model;
+  const model = createMeshBatch(`${color} ${kind}`), { box } = model;
   const paint = TRAFFIC_PALETTE[color];
   function rod(shade, a, b, radius = .055) {
     const start = new THREE.Vector3(...a), end = new THREE.Vector3(...b), delta = end.sub(start);
@@ -102,7 +102,7 @@ function buildTrafficModel(kind, color) {
   }
   const wheelRadius = kind === 'bike' ? .4 : .22, wheelZ = kind === 'bike' ? .92 : .72;
   for (const z of [-wheelZ, wheelZ]) {
-    const wheel = createSceneryModel('Traffic wheel');
+    const wheel = createMeshBatch('Traffic wheel');
     wheel.geometry('#283436', new THREE.TorusGeometry(wheelRadius, .065, 7, 20).rotateY(Math.PI / 2));
     wheel.geometry('#b8c6bd', new THREE.TorusGeometry(wheelRadius - .07, .017, 5, 20).rotateY(Math.PI / 2));
     for (let n = 0; n < 6; n++) wheel.geometry('#aebdb6', new THREE.BoxGeometry(.025, wheelRadius * 1.8, .025).rotateX(n * Math.PI / 6));
@@ -167,7 +167,7 @@ function createRunnerTram() {
   const root = new THREE.Group(); root.name = 'tram tram';
   const green = '#347758', cream = '#e2d09a', glass = '#294a52';
   for (const end of [-1, 1]) {
-    const car = createSceneryModel(end > 0 ? 'Tram front car' : 'Tram rear car'), { box } = car;
+    const car = createMeshBatch(end > 0 ? 'Tram front car' : 'Tram rear car'), { box } = car;
     box(green, 0, 1.05, 0, 2.45, 1.45, 7.2);
     box(cream, 0, 2.35, 0, 2.48, 1.15, 7.2);
     box('#d2d6bd', 0, 3.04, 0, 2.5, .22, 7.25);
@@ -195,7 +195,7 @@ function createRunnerTram() {
     part.userData.tramOffset = end * TRAM_CAR_OFFSET; part.position.z = part.userData.tramOffset;
     root.add(part);
   }
-  const joint = createSceneryModel('Tram articulation');
+  const joint = createMeshBatch('Tram articulation');
   joint.box('#515d53', 0, 1.72, 0, 2.2, 2.25, .6);
   for (const z of [-.22, 0, .22]) joint.box('#293a35', 0, 1.72, z, 2.29, 2.28, .055);
   root.add(joint.finish({ vertexColors: true }));

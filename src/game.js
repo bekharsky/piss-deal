@@ -1,11 +1,11 @@
-import { arenaBalance, OPENING_GOOSE_RADIUS, placeArenaBonuses, placeArenaPatrols, placeOpeningGeese, routeAhead, sendRouteInterceptors, spreadArenaPoints } from './arena/arena-layout.js';
+import { createArenaSession } from './arena/arena-session.js';
 import { bindShareButtons } from './ui/share.js';
 import { createCameoSpeech } from './ui/cameo-speech.js';
 import * as THREE from 'three';
-import { createHero, animateHero, animateSkating, HERO_HEIGHT, HERO_BASE_HEIGHT } from './actors/hero.js';
+import { createHero, animateHero, HERO_HEIGHT, HERO_BASE_HEIGHT } from './actors/hero.js';
 import { loadHero } from './models/hero-loader.js';
 import { maps, mapOrder } from './maps/index.js';
-import { createArenaCombat, damagePlayerByTram, gooseDetectionRange } from './arena/arena-combat.js';
+import { damagePlayerByTram } from './arena/arena-combat.js';
 import { createArenaCameos } from './arena/arena-cameos.js';
 import { createFrameClock } from './world/frame-clock.js';
 import { prepareScene } from './world/render-preparation.js';
@@ -16,9 +16,9 @@ import { createMapTransition } from './world/map-transition.js';
 import { createTransitionRenderer } from './world/transition-renderer.js';
 import { createSleighParts } from './models/sleigh.js';
 import { createSleighAssembly } from './cinematics/sleigh-assembly.js';
-import { createSleighCache, randomSleighCachePoint, spacedGuardPosts } from './arena/sleigh-search.js';
+import { createSleighCache } from './arena/sleigh-search.js';
 import { createArenaBoosts } from './arena/arena-boosts.js';
-import { loadEnemyModels, createEnemy, animateEnemy, disposeEnemy } from './actors/enemies.js';
+import { prepareArenaGooseModel, createArenaGoose } from './arena/arena-goose.js';
 import { maxGroundSprayRange } from './combat/liquid.js';
 import { createSpraySystem } from './combat/spray-system.js';
 import { createBiteEffects } from './combat/bites.js';
@@ -39,9 +39,7 @@ import { createSeagulls } from './actors/seagulls.js';
 import { createSprayAim } from './combat/spray-aim.js';
 import { createLeaderboard } from './ui/leaderboard.js';
 import { createVictoryFlight } from './cinematics/victory-flight.js';
-import { createPromoReplay } from './cinematics/promo-replay.js';
-import { createPromoTeaser, teaserDistricts } from './cinematics/promo-teaser.js';
-import { calculateDistrictScore, districtPaceSeconds } from './campaign/campaign-score.js';
+import { createCampaignSession, DISTRICT_RETRY_PENALTY } from './campaign/campaign-session.js';
 import { mountHolidayScreens } from './ui/screen-ui.js';
 import { createGameAudio } from './audio/game-audio.js';
 import { createRadarSleigh } from './ui/radar-sleigh.js';
@@ -84,7 +82,7 @@ const leaderboard = createLeaderboard({
 });
 const boostHud = ['battery', 'skates'].map(kind => {
   const icon = document.querySelector(`#${kind}-boost`);
-  return { icon, ring: icon.querySelector('.boost-time'), percent: 0 };
+  return { kind, icon, ring: icon.querySelector('.boost-time'), percent: 0 };
 });
 const scoreLabel = document.querySelector('#score');
 const levelDial = document.querySelector('#level-dial');
@@ -113,28 +111,12 @@ const startOver = document.querySelector('#start-over');
 const soundButtons = document.querySelectorAll('[data-toggle-sound]');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const query = new URLSearchParams(window.location.search);
-const promoTeaser = query.has('teaser') ? createPromoTeaser(gameShell, {
-  onShot: stageTeaserShot,
-  onStop() { gameAudio.setSpraying(false); },
-}) : null;
-const promoReplay = promoTeaser || query.has('promo') ? createPromoReplay(gameShell, query, {
-  teaser: !!promoTeaser,
-  canStart: () => renderingReady,
-  onStart(take) {
-    itinerary = mapOrder(take.map);
-    gameTime = 0;
-    startGame();
-    frameClock.reset();
-  },
-  onIdle() { gameAudio.setSpraying(false); },
-}) : null;
-if (promoReplay) {
-  startScreen.classList.add('hidden');
-  canvas.removeAttribute('tabindex');
-  canvas.setAttribute('aria-label', 'Promo take preview');
-} else preventGameZoom(document);
-const debugMaps = !promoReplay && query.get('debug') === 'maps';
-const autoPlayOutro = !promoReplay && import.meta.env.DEV && query.get('demo') === 'victory';
+const teaserMode = import.meta.env.DEV && query.has('teaser');
+const promoMode = import.meta.env.DEV && (teaserMode || query.has('promo'));
+let promoTeaser = null, promoReplay = null;
+if (!promoMode) preventGameZoom(document);
+const debugMaps = !promoMode && query.get('debug') === 'maps';
+const autoPlayOutro = !promoMode && import.meta.env.DEV && query.get('demo') === 'victory';
 const mouseSupported = window.matchMedia('(any-pointer: fine)').matches;
 const aimRay = new THREE.Raycaster();
 const aimScreen = new THREE.Vector2();
@@ -147,7 +129,7 @@ const aimVisibility = { allowOutsideOrigin: true };
 const sprayReticle = document.querySelector('#spray-reticle');
 const reticleCharge = document.querySelector('#reticle-charge');
 let sprayCharge = 0, shownReticleCharge = -1;
-const mouseAim = promoReplay ? null : createMouseAim({ canvas, onAim: updateMouseAim });
+const mouseAim = promoMode ? null : createMouseAim({ canvas, onAim: updateMouseAim });
 const touchControls = createTouchControls({
   zone: document.querySelector('#joystick-zone'),
   stick: document.querySelector('#joystick'),
@@ -177,11 +159,11 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color('#7c929f');
 scene.fog = new THREE.Fog('#7c929f', 40, 100);
 const cameoBubbles = createCameoSpeech(scene, CAMEO_LINES);
-let itinerary = mapOrder(query.get('map'));
+const campaign = createCampaignSession(mapOrder(query.get('map')));
 const PLAYER_COLLISION_RADIUS = .28 * HERO_SCALE;
-const world = createMapManager(scene, maps, PLAYER_COLLISION_RADIUS, { retainDistricts: !!promoTeaser });
+const world = createMapManager(scene, maps, PLAYER_COLLISION_RADIUS, { retainDistricts: teaserMode });
 const showSenatePreview = !query.has('map');
-world.activate(showSenatePreview ? 'senate-square' : itinerary[0].id);
+world.activate(showSenatePreview ? 'senate-square' : campaign.districtAt(0).id);
 const sleighParts = createSleighParts();
 if (sleighParts.length !== maps.length) throw new Error('Each district needs one sleigh part');
 const sleighCache = createSleighCache(scene, world, sleighParts);
@@ -192,7 +174,7 @@ const victoryFlight = createVictoryFlight(scene, sleighParts);
 const cameraRig = createGameCamera();
 const { camera } = cameraRig;
 cameraRig.frame(world.spawn.x, world.spawn.z, 0, true);
-const radarSleigh = promoReplay ? null : createRadarSleigh(sleighParts, sleighProgress);
+const radarSleigh = promoMode ? null : createRadarSleigh(sleighParts, sleighProgress);
 const radarSector = radarSleigh?.sector;
 
 const skyLight = new THREE.HemisphereLight();
@@ -214,7 +196,7 @@ const weather = createWeather(scene, skyLight, keyLight, { compact: coarsePointe
 const previewWeather = query.get('weather');
 function setDistrictWeather() {
   const override = promoReplay?.take?.weather ?? previewWeather;
-  const allowed = ['clear', 'rain', 'snow'].includes(override) || (promoTeaser && override === 'celebration');
+  const allowed = ['clear', 'rain', 'snow'].includes(override) || (teaserMode && override === 'celebration');
   const kind = allowed ? override : chooseWeather(Math.random());
   weather.enter(kind, world.root, world.mode === 'runner' ? RUNNER_FOG_LIMIT : undefined);
 }
@@ -270,14 +252,14 @@ function hitEnemy(enemy, direction, impact) {
       enemy.alive = false;
       enemy.root.visible = false;
       world.refresh();
-      bankedScore += 500;
+      campaign.addBonus(500);
       updateScore();
       dusterExplosion.burst(enemy.x, .55, enemy.z);
       blip(105, .28);
     }
     return;
   }
-  if (enemy.civilian) { arenaCameos.splash(enemy, direction); return; }
+  if (enemy.civilian) { arenaSession.splashCameo(enemy, direction); return; }
   if (isRunner()) {
     if (runnerSession.sprayHit(enemy.id, impact)) {
       burst(enemy.x, enemy.hitHeight, enemy.z, 0xffd34e, 20, null, 3);
@@ -285,33 +267,15 @@ function hitEnemy(enemy, direction, impact) {
     }
     return;
   }
-  if (enemy.kind === 'goose') promoReplay?.recordHit(impact);
-  enemy.hp -= impact.damage;
-  enemy.hit = 0.18;
-  world.move(enemy, direction.x * impact.knockback, direction.z * impact.knockback, enemy.size);
-  enemy.root.position.set(enemy.x, 0, enemy.z);
-  if (enemy.hp <= 0) removeEnemy(enemy, true);
+  arenaSession.hitGoose(enemy, direction, impact);
 }
 // The glossy, translucent jet can draw directly over the city in one pass.
 const streamOptions = { scale: HERO_HEIGHT / 2.25, showLandingMarker: false, getHitTime: () => gameTime };
 const stream = createSpraySystem(scene, world, hitEnemy, streamOptions);
 
-const enemies = [];
 const arenaCameos = createArenaCameos(scene, world);
 const sprayOrigin = new THREE.Vector3();
 const getSprayRange = () => maxGroundSprayRange(player.rig.emitter.getWorldPosition(sprayOrigin).y, streamOptions.scale);
-const arenaCombat = createArenaCombat({
-  world, player, enemies, animateEnemy, getSprayRange,
-  getGuardLimit: () => arenaEncounter.guardPursuers,
-  onChase: gameAudio.gooseHiss,
-  onAttack: gameAudio.gooseAttack,
-  onBite(enemy, damage) {
-    player.invulnerable = arenaEncounter.biteGrace;
-    recordHealthLost(damage); showBite(enemy);
-    if (player.hp <= 0) { endGame(); return false; }
-    return true;
-  },
-});
 const effects = createBurstEffects(scene);
 const dusterExplosion = createDusterExplosion(scene);
 const biteEffects = createBiteEffects(scene);
@@ -325,7 +289,6 @@ const sprayAim = createSprayAim((hero, bird) => world.lineClear3D(
   .08,
 ));
 const sprayTargets = [];
-const arenaActors = [];
 const seagulls = createSeagulls(scene, world, {
   onCall: gameAudio.gull,
   onRepel(bird) { burst(bird.x, bird.hitHeight, bird.z, '#f4f1df', 8); blip(620, .05); },
@@ -339,35 +302,12 @@ const seagulls = createSeagulls(scene, world, {
     if (player.hp === 0) endGame();
   },
 });
-// Battery cans are hidden in back courtyards. Exploration powers up the spray.
-const POWER_TIME = 8;
-const SKATE_TIME = 8;
-const SKATE_SPEED_MULTIPLIER = 1.35;
-const RESTART_PENALTY = 100;
 let playing = false;
 let gameTime = 0;
 let dusterDemoPending = query.get('demo') === 'duster-explosion';
 let score = 0;
-let bankedScore = 0;
-let restartPenalty = 0;
 let restartTargetIndex = null;
-let searchTime = 0;
-let nextGooseArrival = 18;
-let nextGooseIntercept = 0;
-let nextSleighRouteCheck = 0;
-let sleighRoute = [];
-let sleighRouteOrigin = null;
-let sleighWaypoint = null;
-let arenaStrength = 1;
-let arenaEncounter = null;
-let nextArenaBonus = 0;
-let arenaBonusNumber = 0;
-const arenaBonusSites = [];
-const LATE_ARENA_BONUSES = ['battery', 'medkit', 'skates', 'battery', 'medkit', 'medkit'];
-let geeseDefeated = 0;
-let healthLost = 0;
 let levelProgress = 0;
-let levelIndex = 0;
 const scoreSharing = bindShareButtons({
   gameButton: document.querySelector('#share-game'),
   gameStatus: document.querySelector('#share-game-status'),
@@ -379,12 +319,33 @@ const scoreSharing = bindShareButtons({
     score,
   }),
 });
-let foundParts = 0;
 let intro = null;
 let teaserIntro = null;
 let introLoading = false;
 let introSeen = false;
 let previewingOutro = false;
+const arenaSession = createArenaSession({
+  world, scene, player, cameraRig, sleighCache, arenaCameos, arenaBoosts, medkits, seagulls, getSprayRange,
+  getTime: () => gameTime,
+  isPlaying: () => playing,
+  isFiring: () => promoReplay?.firing ?? (keys.has('Space') || keys.has('Fire') || touchControls.input.firing || player.tapTimer > 0),
+  movePlayer: updateArenaMovement,
+  onSpray: updateSpray,
+  onMedkit: collectMedkit,
+  onBoost(kind) { blip(kind === 'skates' ? 990 : 880, .15); },
+  onChase: gameAudio.gooseHiss,
+  onAttack: gameAudio.gooseAttack,
+  onBite(enemy, damage) { recordHealthLost(damage); showBite(enemy); },
+  onGooseHit(impact) { promoReplay?.recordHit(impact); },
+  onGooseDefeated(enemy) {
+    updateScore();
+    burst(enemy.x, enemy.hitHeight, enemy.z, 0xffd34e, 10);
+    blip(440 + Math.random() * 280, .045);
+  },
+  onDefeat: endGame,
+  onFinish: collectSleighPart,
+});
+
 const FINISH_HOLD = .85;
 const CRASH_HOLD = .45;
 let runnerArrival = 0;
@@ -489,7 +450,7 @@ function updateCameoSpeech() {
       cameoSpeeches.delete(actor);
     }
   }
-  const candidates = runner ? (runnerGuest ? [runnerGuest] : []) : arenaCameos.actors;
+  const candidates = runner ? (runnerGuest ? [runnerGuest] : []) : arenaSession.cameos;
   for (const actor of candidates) {
     const previous = cameoSpeeches.get(actor);
     if (previous && previous.approach === actor.approaches) continue;
@@ -547,8 +508,7 @@ if (debugMaps) {
       id: map.id,
       name: map.name,
       play() {
-        itinerary = mapOrder(map.id);
-        startGame();
+        startGame({ route: mapOrder(map.id) });
       },
     })),
     { id: 'outro', name: 'Outro', play() { prepareDebugCutscene(); showVictoryPreview(); } },
@@ -581,8 +541,9 @@ if (debugMaps) {
 
 async function loadModels() {
   try {
+    const teaserDistricts = promoMode ? await loadPromoMode() : [];
     status.textContent = 'Loading the hero and barnacle geese…';
-    loadEnemyModels();
+    prepareArenaGooseModel();
     const gltf = await loadHero(message => { status.textContent = message; });
     player.rig = createHero(gltf.scene);
     player.model = player.rig.mesh;
@@ -596,7 +557,7 @@ async function loadModels() {
     enemyPrograms.name = 'Prepared enemy programs';
     enemyPrograms.visible = false;
     enemyPrograms.userData.prewarmShadow = true;
-    enemyPrograms.add(createEnemy('goose', 1).root);
+    enemyPrograms.add(createArenaGoose(1).root);
     scene.add(enemyPrograms);
     await document.fonts.load('650 15px Inter');
     status.textContent = 'Preparing the graphics…';
@@ -605,9 +566,9 @@ async function loadModels() {
     await prepareGraphics();
     // Keep one district ready ahead of the first pickup, while the loading
     // screen is still up. Leave the preview scene in place until Play.
-    if (promoTeaser) await prepareTeaser();
+    if (promoTeaser) await prepareTeaser(teaserDistricts);
     else try {
-      const next = world.prepare(itinerary[1].id);
+      const next = world.prepare(campaign.districtAt(1).id);
       weather.prepareSurfaces(next);
       await prepareScene(renderer, scene, camera, () => {}, { root: next });
       preparedDistrict = next;
@@ -633,155 +594,14 @@ async function loadModels() {
   }
 }
 
-function makeEnemy(point, { guard = false, berserk = false, arrival = null, grace = 0, random = Math.random } = {}) {
-  const { x, z } = point;
-  const enemy = createEnemy('goose', arenaStrength, random);
-  enemy.onTramHit = removeEnemyByTram;
-  enemy.home = point;
-  enemy.guardPost = guard;
-  const pressure = Math.max(0, arenaStrength - 1);
-  enemy.interestGrace = (berserk ? 10 : guard ? 6.5 : 4.5) + pressure * .85;
-  enemy.leash = (berserk ? 29 : guard ? 19 : 17) + pressure * 2;
-  enemy.aggression = (guard ? 1.05 : .92) + pressure * .08;
-  enemy.noticeAfter = gameTime + grace;
-  enemy.recoveryAfterBite = arenaEncounter.biteGrace;
-  enemy.berserk = berserk;
-  enemy.interest = 0;
-  enemy.age = 0;
-  enemy.x = x;
-  enemy.z = z;
-  enemy.arrival = arrival;
-  enemy.airborne = !!arrival;
-  if (arrival) {
-    enemy.root.visible = arrival.elapsed >= 0;
-    enemy.root.position.set(arrival.startX, arrival.height, arrival.startZ);
-    enemy.root.rotation.y = Math.atan2(x - arrival.startX, z - arrival.startZ);
-    enemy.root.scale.setScalar(.76);
-  } else {
-    enemy.root.position.set(x, 0, z);
-    enemy.root.rotation.y = random() * Math.PI * 2;
-  }
-  scene.add(enemy.root);
-  enemies.push(enemy);
-  return enemy;
-}
-
-function removeEnemyByTram(enemy) {
-  removeEnemy(enemy, true);
-}
-
-function updateSleighRoute() {
-  const cache = sleighCache.point;
-  if (!cache || searchTime < nextSleighRouteCheck) return;
-  nextSleighRouteCheck = searchTime + .8;
-  world.routeTo(player.x, player.z);
-  sleighRoute = world.pathFrom(cache.x, cache.z);
-  const direct = world.lineClear(player.x, player.z, cache.x, cache.z, player.radius);
-  sleighWaypoint = direct ? cache : sleighRoute.slice(1, 7).reverse()
-    .find(point => world.lineClear(player.x, player.z, point.x, point.z, player.radius)) ?? cache;
-  if (sleighRouteOrigin && searchTime >= nextGooseIntercept) {
-    const dx = player.x - sleighRouteOrigin.x, dz = player.z - sleighRouteOrigin.z;
-    const towardX = sleighWaypoint.x - player.x, towardZ = sleighWaypoint.z - player.z;
-    const distance = Math.hypot(dx, dz) * Math.hypot(towardX, towardZ);
-    if (Math.hypot(dx, dz) >= .9 && dx * towardX + dz * towardZ > distance * .25
-      && sendRouteInterceptors(world, player, enemies, sleighRoute, gameTime, arenaEncounter.interceptLimit)) {
-      nextGooseIntercept = searchTime + arenaEncounter.interceptInterval;
-    }
-  }
-  sleighRouteOrigin = { x: player.x, z: player.z };
-}
-
-const flightStart = new THREE.Vector3(), flightProjection = new THREE.Vector3();
-function concealedGooseApproach(x, z) {
-  flightStart.set(x, 2.65, z);
-  flightProjection.copy(flightStart).project(camera);
-  return Math.abs(flightProjection.x) > 1.08 || Math.abs(flightProjection.y) > 1.08
-    || Math.abs(flightProjection.z) >= 1
-    || !world.lineClear3D(camera.position, flightStart, .2, { allowOutsideOrigin: true });
-}
-
-function reinforceGeese() {
-  if (searchTime < nextGooseArrival) return;
-  nextGooseArrival = searchTime + arenaEncounter.arrivalInterval + Math.random() * arenaEncounter.arrivalIntervalJitter;
-  const alive = enemies.filter(enemy => enemy.alive);
-  const ambushCount = itinerary[levelIndex].passageAmbushes?.length ?? 0;
-  const limit = arenaEncounter.guards + arenaEncounter.patrols + ambushCount + arenaEncounter.arrivalSize;
-  let remaining = Math.min(arenaEncounter.arrivalSize, limit - alive.length);
-  if (remaining <= 0) return;
-  world.routeTo(player.x, player.z);
-  sleighRoute = world.pathFrom(sleighCache.point.x, sleighCache.point.z);
-  // Land on the route ahead of the hero; never drop reinforcements around
-  // his current position.
-  const ahead = routeAhead(sleighRoute, player, 9, 26);
-  if (!ahead.length) { nextGooseArrival = searchTime + 9; return; }
-  const landings = [];
-  for (let attempt = 0; attempt < 90 && remaining > 0; attempt++) {
-    const heading = Math.random() * Math.PI * 2;
-    const anchor = ahead[Math.floor(Math.random() * ahead.length)];
-    const point = world.pickupPoint(anchor, .75);
-    const approach = point ? Math.hypot(point.x - player.x, point.z - player.z) : 0;
-    if (!point || alive.some(enemy => Math.hypot(enemy.x - point.x, enemy.z - point.z) < 3.5)
-      || approach < 7 || Math.hypot(point.x - sleighCache.point.x, point.z - sleighCache.point.z) < 7
-      || landings.some(other => Math.hypot(other.x - point.x, other.z - point.z) < 5)) continue;
-    for (let i = 0; i < 16; i++) {
-      const direction = heading + i * Math.PI / 4;
-      const reach = i < 8 ? 10 : 16;
-      const startX = point.x + Math.cos(direction) * reach, startZ = point.z + Math.sin(direction) * reach;
-      const distance = Math.hypot(startX - player.x, startZ - player.z);
-      if (distance < approach + 2 || !world.lineClear(startX, startZ, point.x, point.z, .75)
-        || !concealedGooseApproach(startX, startZ)) continue;
-      makeEnemy(point, { berserk: arenaStrength >= 3 && landings.length === 0,
-        arrival: { startX, startZ, targetX: point.x, targetZ: point.z,
-          elapsed: -landings.length * .7, duration: 1.45, height: 2.65 },
-      });
-      landings.push(point);
-      remaining--;
-      break;
-    }
-  }
-  if (!landings.length) nextGooseArrival = searchTime + 9;
-}
-
-function resetArenaBonuses(cache, reserved) {
-  arenaBonusNumber = 0;
-  nextArenaBonus = 25;
-  arenaBonusSites.length = 0;
-  arenaBonusSites.push(cache);
-  world.routeTo(player.x, player.z);
-  const bonuses = placeArenaBonuses(world, player, cache, reserved, arenaStrength);
-  medkits.reset(player, []);
-  arenaBoosts.clear();
-  for (const { kind, point } of bonuses) addArenaBonus(kind, point);
-}
-
-function addArenaBonus(kind, point) {
-  if (kind === 'medkit') medkits.add(point);
-  else arenaBoosts.add(kind, point);
-  arenaBonusSites.push(point);
-}
-
-function replenishArenaBonuses() {
-  if (arenaBonusNumber >= LATE_ARENA_BONUSES.length || searchTime < nextArenaBonus) return;
-  world.routeTo(player.x, player.z);
-  const [point] = spreadArenaPoints(world, 1, [...arenaBonusSites, player], candidate => {
-    const distance = Math.hypot(player.x - candidate.x, player.z - candidate.z);
-    return distance >= 8 && distance <= 24
-      && enemies.every(enemy => !enemy.alive || Math.hypot(enemy.x - candidate.x, enemy.z - candidate.z) >= 3);
-  }, player.radius + .12);
-  if (point) addArenaBonus(LATE_ARENA_BONUSES[arenaBonusNumber++], point);
-  nextArenaBonus = searchTime + (point ? 23 : 6);
-}
-
 function collectSleighPart({ playGong = true } = {}) {
-  if (!playing || gameInterlude() || foundParts !== levelIndex) return;
-  const award = currentDistrictScore(true);
-  bankedScore += award.total;
-  foundParts++;
+  if (!playing || gameInterlude() || !campaign.awaitingPart) return;
+  const award = campaign.collectPart(districtStats());
   updateSleighProgress();
   updateScore();
   setLevelProgress(1);
   if (playGong) gameAudio.partFound();
-  sleighAssembly.start(levelIndex, reducedMotion.matches, award, gameAudio.fanfare);
+  sleighAssembly.start(campaign.index, reducedMotion.matches, award, gameAudio.fanfare);
   gameShell.classList.add('sleigh-assembling');
   resetInput();
   stream.clear();
@@ -791,76 +611,33 @@ function collectSleighPart({ playGong = true } = {}) {
 
 function finishSleighAssembly() {
   gameShell.classList.remove('sleigh-assembling');
-  if (foundParts === itinerary.length) { endGame(true); return; }
-  transitionToDistrict(levelIndex + 1);
+  if (campaign.complete) { endGame(true); return; }
+  if (campaign.nextIndex !== null) transitionToDistrict(campaign.nextIndex);
 }
 
 function enterDistrict({ index }) {
-  const district = itinerary[index];
+  const district = campaign.districtAt(index);
   const openingHarbor = index === 0 && district.id === 'harbor';
-  arenaStrength = itinerary.slice(0, index + 1).filter(map => map.mode !== 'runner').length;
   const changedMap = world.activate(district.id);
-  levelIndex = index;
-  searchTime = geeseDefeated = healthLost = 0;
-  nextSleighRouteCheck = 0;
-  sleighRoute = [];
-  sleighRouteOrigin = sleighWaypoint = null;
+  campaign.enterDistrict(index);
 
   setLevelProgress(0);
   if (promoReplay || changedMap || !firstRound) setDistrictWeather();
   firstRound = false;
   // Keep score and parts while resetting health, attacks, and map navigation.
-  clearArena();
+  clearDistrictEffects();
   player.hp = player.maxHp; player.invulnerable = 0;
   player.model.material.opacity = 1; player.model.material.transparent = false;
   updateHealth();
   world.reset();
   placePlayerAtSpawn();
-  arenaCameos.reset();
   seagulls.reset(player, isRunner(), { arrivalDelay: openingHarbor ? 6 : 0 });
   syncLevelUI();
   if (isRunner()) {
     if (!promoReplay) runnerReward.place(index, world.runner.length);
     runnerSession.start(world.runner, promoReplay ? { random: promoReplay.random, pickups: false } : undefined);
-  } else if (promoReplay) {
-    arenaEncounter = arenaBalance(arenaStrength);
-    promoReplay.stageArena(world, spawn => placePlayerAtSpawn(false, spawn), makeEnemy);
-    const piece = promoReplay.take.teaserPart;
-    if (piece) {
-      sleighCache.place(piece.point, 0, { displayStand: false });
-      sleighCache.poseDroppedPart(0, piece.drop);
-      // The hidden hero only draws the geese to the runner in this insert.
-      if (piece.drop) player.invulnerable = promoReplay.take.duration;
-    }
   } else {
-    arenaEncounter = arenaBalance(arenaStrength);
-    nextGooseIntercept = arenaEncounter.interceptInterval;
-    nextGooseArrival = arenaEncounter.firstArrival + Math.random() * arenaEncounter.arrivalJitter;
-    const ambushes = world.passageAmbushes ?? district.passageAmbushes ?? [];
-    const reserved = ambushes.flatMap(({ goose, bonus }) => [goose, bonus]);
-    const guardFits = point => Math.hypot(point.x - player.x, point.z - player.z) > OPENING_GOOSE_RADIUS + 1
-      && reserved.every(site => Math.hypot(site.x - point.x, site.z - point.z) >= 3);
-    const cache = randomSleighCachePoint(world, player, 1.15, camera, arenaEncounter.guards, guardFits);
-    if (!cache) throw new Error(`Missing reachable sleigh part in ${district.id}`);
-    sleighCache.place(cache, index);
-    updateSleighRoute();
-    const posts = spacedGuardPosts(world, cache, arenaEncounter.guards, guardFits);
-    for (const post of posts) makeEnemy(post, { guard: true });
-    const range = getSprayRange();
-    const noticeRange = gooseDetectionRange(range);
-    const opening = placeOpeningGeese(world, player, camera, arenaEncounter.openingGeese);
-    for (const point of opening) makeEnemy(point, { grace: arenaEncounter.openingGrace });
-    const patrols = placeArenaPatrols(world, arenaEncounter.patrols - opening.length, player, cache, [...posts, ...opening, ...reserved], noticeRange);
-    const leaders = arenaStrength;
-    const leaderSites = patrols.filter(point => Math.hypot(point.x - player.x, point.z - player.z) > gooseDetectionRange(range, true) + .9);
-    const leaderOffset = Math.floor(Math.random() * leaderSites.length);
-    const aggressiveSites = new Set([...leaderSites.slice(leaderOffset), ...leaderSites.slice(0, leaderOffset)].slice(0, leaders));
-    for (const patrol of patrols) makeEnemy(patrol, { berserk: aggressiveSites.has(patrol) });
-    resetArenaBonuses(cache, [...reserved, ...opening, ...posts]);
-    for (const { goose, bonus } of ambushes) {
-      makeEnemy(goose);
-      addArenaBonus(bonus.kind, bonus);
-    }
+    arenaSession.start({ district, index, arenaStrength: campaign.arenaStrength, stage: promoReplay ? stagePromoArena : undefined });
   }
   if (changedMap && world.root === preparedDistrict) preparedDistrict = null;
   else if (changedMap && renderingReady && !promoTeaser) {
@@ -871,16 +648,14 @@ function enterDistrict({ index }) {
   }
 }
 
-function removeEnemy(enemy, pop = false) {
-  if (!enemy.alive) return;
-  enemy.alive = false;
-  disposeEnemy(enemy);
-  if (pop) {
-    geeseDefeated++;
-    updateScore();
-    burst(enemy.x, enemy.hitHeight, enemy.z, 0xffd34e, 10);
-    blip(440 + Math.random() * 280, 0.045);
-  }
+function stagePromoArena(spawnGoose) {
+  promoReplay.stageArena(world, spawn => placePlayerAtSpawn(false, spawn), spawnGoose);
+  const piece = promoReplay.take.teaserPart;
+  if (!piece) return;
+  arenaSession.placePart(piece.point, 0, { displayStand: false });
+  arenaSession.poseDroppedPart(0, piece.drop);
+  // The hidden hero only draws the geese to the runner in this insert.
+  if (piece.drop) player.invulnerable = promoReplay.take.duration;
 }
 
 function burst(x, y, z, color, count = 8, forward = null, scale = 1) {
@@ -912,16 +687,15 @@ function showBite(enemy) {
   biteEffects.burst(contact, outward, HERO_SCALE);
 }
 
-function updateMovement(dt, firing) {
-  const runner = isRunner();
+function updateArenaMovement(dt, firing, speedMultiplier) {
   const mouseFiring = isMouseFiring();
-  const heading = !runner && mouseAim?.aiming && (mouseFiring || mouseAim.following) ? Math.atan2(aimOffset.x, aimOffset.z) : null;
+  const heading = mouseAim?.aiming && (mouseFiring || mouseAim.following) ? Math.atan2(aimOffset.x, aimOffset.z) : null;
   return movePlayer(player, world, {
     keys, touch: promoReplay?.movement ?? touchControls.input, dt, firing, height: HERO_HEIGHT,
-    speedMultiplier: player.skateTimer > 0 ? SKATE_SPEED_MULTIPLIER : 1,
+    speedMultiplier,
     cursorHeading: heading,
-    shotHeading: !runner && mouseFiring ? heading : null,
-    steerWithMouse: !runner && mouseAim?.following,
+    shotHeading: mouseFiring ? heading : null,
+    steerWithMouse: mouseAim?.following,
   });
 }
 
@@ -953,7 +727,7 @@ function updateMouseAim({ x, y }) {
     closest = distance;
     aimPoint.copy(aimTargetHit);
   }
-  for (const enemy of enemies) considerTarget(enemy);
+  for (const enemy of arenaSession.enemies) considerTarget(enemy);
   for (const bird of seagulls.birds) considerTarget(bird);
   for (const target of world.targets) considerTarget(target);
   if (closest === Infinity) ray.at(camera.far * .85, aimPoint);
@@ -1007,59 +781,8 @@ function update(dt) {
       hitEnemy(duster, null, { damage: duster.hp });
     }
   }
-  if (isRunner()) { runnerSession.update(dt, promoReplay?.throttle); return; }
-  searchTime += dt;
-  if (!promoReplay) replenishArenaBonuses();
-  arenaActors.length = 0;
-  arenaActors.push(player);
-  for (const enemy of enemies) if (!enemy.arrival) arenaActors.push(enemy);
-  for (const actor of arenaCameos.actors) arenaActors.push(actor);
-  world.update(dt, arenaActors);
-  if (player.hp <= 0) { endGame(); return; }
-
-  const firing = promoReplay?.firing ?? (keys.has('Space') || keys.has('Fire') || touchControls.input.firing || player.tapTimer > 0);
-  const oldX = player.x, oldZ = player.z;
-  const moving = updateMovement(dt, firing);
-
-  player.root.position.set(player.x, 0, player.z);
-  arenaCameos.update(dt, player, camera.position);
-  if (!promoReplay) {
-    if (sleighCache.update(gameTime, player, reducedMotion.matches)) { collectSleighPart(); return; }
-    updateSleighRoute();
-    reinforceGeese();
-  }
-  if (moving) player.runAngle = Math.atan2(player.x - oldX, player.z - oldZ) - player.heading;
-  player.runBlend = THREE.MathUtils.damp(player.runBlend, moving ? 1 : 0, 18, dt);
-  player.body.position.y = (Math.abs(Math.sin(player.runTime)) * 0.035 * player.runBlend + Math.sin(gameTime * 1.5) * 0.008 * (1 - player.runBlend)) * HERO_SCALE;
-  const stride = player.runBlend * THREE.MathUtils.clamp(player.moveSpeed / player.speed, -1, player.skateTimer > 0 ? SKATE_SPEED_MULTIPLIER : 1);
-  player.body.rotation.z = Math.cos(player.runTime) * 0.025 * player.runBlend - Math.sin(player.runAngle) * .06 * stride;
-  player.body.rotation.x = 0.07 * Math.cos(player.runAngle) * stride;
-  animateHero(player.rig, player.runTime, player.runBlend, player.runAngle);
-  player.skateBlend = THREE.MathUtils.damp(player.skateBlend, Number(player.skateTimer > 0), 20, dt);
-  if (player.skateBlend > .005) {
-    animateSkating(player.rig, player.body, player.runTime * .32, Math.min(1, stride), player.runAngle, player.skateBlend);
-  }
-  medkits.update(dt, player, collectMedkit);
-  arenaBoosts.update(dt, player, collectBoost);
-
-  // Each parcel starts at the hands, then follows its own ballistic trajectory.
-  seagulls.update(dt, player);
-  if (!playing) return;
-  updateSpray(dt, firing, enemies, player.powerTimer > 0);
-  player.tapTimer = Math.max(0, player.tapTimer - dt);
-  player.powerTimer = Math.max(0, player.powerTimer - dt);
-  player.skateTimer = Math.max(0, player.skateTimer - dt);
-
-  if (!arenaCombat.update(dt, gameTime, player.x - oldX, player.z - oldZ)) return;
-
-  player.invulnerable = Math.max(0, player.invulnerable - dt);
-  player.model.material.opacity = player.invulnerable > 0 && Math.floor(gameTime * 18) % 2 === 0 ? 0.45 : 1;
-  player.model.material.transparent = player.invulnerable > 0;
-
-  for (let i = enemies.length - 1; i >= 0; i--) {
-    if (!enemies[i].alive) enemies.splice(i, 1);
-  }
-  cameraRig.frameArena(player.x, player.z, dt, { dx: player.x - oldX, dz: player.z - oldZ });
+  if (isRunner()) runnerSession.update(dt, promoReplay?.throttle);
+  else arenaSession.update(dt, reducedMotion.matches);
 }
 
 function updateSpray(dt, firing, groundTargets, powered = false) {
@@ -1068,7 +791,7 @@ function updateSpray(dt, firing, groundTargets, powered = false) {
   for (const target of groundTargets) if ((target.age ?? 1) >= .24) sprayTargets.push(target);
   sprayTargets.push(...seagulls.birds);
   if (!isRunner()) for (const target of world.targets) if (target.alive) sprayTargets.push(target);
-  if (!isRunner()) for (const actor of arenaCameos.actors) {
+  if (!isRunner()) for (const actor of arenaSession.cameos) {
     if (actor.age >= .24) sprayTargets.push(actor);
   }
   const upward = firing && keys.has('KeyE');
@@ -1092,8 +815,9 @@ function setLevelProgress(fraction) {
 
 function updateSleighProgress() {
   sleighProgress.setAttribute('aria-valuemax', sleighParts.length);
-  sleighProgress.setAttribute('aria-valuenow', foundParts);
-  sleighProgress.setAttribute('aria-valuetext', `${foundParts} of ${sleighParts.length} parts found`);
+  const { partsFound } = campaign;
+  sleighProgress.setAttribute('aria-valuenow', partsFound);
+  sleighProgress.setAttribute('aria-valuetext', `${partsFound} of ${sleighParts.length} parts found`);
 }
 
 const radarOrigin = new THREE.Vector3(), radarProbe = new THREE.Vector3();
@@ -1104,8 +828,8 @@ function updateSleighRadar(dt) {
   let bearing = null;
   if (playing && !gameInterlude()) {
     if (isRunner()) bearing = 0;
-    else if (sleighCache.point) {
-      const { x, z } = sleighWaypoint ?? sleighCache.point;
+    else if (arenaSession.radarPoint) {
+      const { x, z } = arenaSession.radarPoint;
       const dx = x - player.x, dz = z - player.z;
       const scale = Math.min(1, 3 / Math.hypot(dx, dz));
       radarOrigin.set(player.x, 0, player.z).project(camera);
@@ -1130,29 +854,24 @@ function updateSleighRadar(dt) {
   radarSector.setAttribute('transform', `rotate(${next.toFixed(2)} 46 46)`);
 }
 
-function currentDistrictScore(completed = false) {
-  const district = itinerary[levelIndex];
+function districtStats() {
   const run = isRunner() ? runnerSession.state : null;
-  return calculateDistrictScore({
-    paceSeconds: districtPaceSeconds(district),
-    seconds: run?.elapsed ?? searchTime,
-    defeated: run?.cleared ?? geeseDefeated,
-    healthLost,
+  return {
+    seconds: run?.elapsed ?? arenaSession.elapsed,
+    defeated: run?.cleared ?? arenaSession.defeated,
     trafficPassed: run?.passed,
     progress: run ? run.distance / world.runner.length : 0,
-    completed,
-  });
+  };
 }
 
 function recordHealthLost(amount) {
-  healthLost += amount;
+  campaign.recordDamage(amount);
   updateHealth();
   updateScore();
 }
 
 function updateScore() {
-  const inProgress = playing && foundParts === levelIndex;
-  score = Math.max(0, bankedScore + (inProgress ? currentDistrictScore().total : 0) - restartPenalty);
+  score = campaign.score(playing && campaign.awaitingPart ? districtStats() : undefined);
   const text = String(score).padStart(4, '0');
   if (scoreLabel.textContent !== text) scoreLabel.textContent = text;
   const fontSize = `${Math.max(9, Math.min(18, 58 / (text.length * 0.5)))}px`;
@@ -1167,9 +886,8 @@ function updateDialLabel() {
 
 function updateBoostHud() {
   const show = playing && !gameInterlude();
-  const remaining = [player.powerTimer / POWER_TIME, player.skateTimer / SKATE_TIME];
-  for (const [index, boost] of boostHud.entries()) {
-    const fraction = show ? remaining[index] : 0;
+  for (const boost of boostHud) {
+    const fraction = show ? arenaSession.boostFraction(boost.kind) : 0;
     const hidden = fraction <= 0;
     if (boost.icon.hasAttribute('hidden') !== hidden) boost.icon.toggleAttribute('hidden', hidden);
     const percent = Math.min(100, Math.ceil(fraction * 100));
@@ -1178,16 +896,6 @@ function updateBoostHud() {
       boost.ring.setAttribute('stroke-dasharray', `${percent} 100`);
     }
   }
-}
-
-function collectBoost(kind) {
-  if (kind === 'skates') {
-    player.skateTimer += SKATE_TIME;
-    blip(990, .15);
-    return;
-  }
-  player.powerTimer += POWER_TIME;
-  blip(880, .15);
 }
 
 function collectMedkit(amount) {
@@ -1249,14 +957,41 @@ function playFromMenu() {
   requestMobileFullscreen();
 }
 
-async function prepareTeaser() {
+async function loadPromoMode() {
+  if (!import.meta.env.DEV) return [];
+  const [{ createPromoReplay }, teaser] = await Promise.all([
+    import('./cinematics/promo-replay.js'),
+    teaserMode ? import('./cinematics/promo-teaser.js') : null,
+  ]);
+  if (teaser) promoTeaser = teaser.createPromoTeaser(gameShell, {
+    onShot: stageTeaserShot,
+    onStop() { gameAudio.setSpraying(false); },
+  });
+  promoReplay = createPromoReplay(gameShell, query, {
+    teaser: teaserMode,
+    canStart: () => renderingReady,
+    onStart(take) {
+      gameTime = 0;
+      startGame({ route: mapOrder(take.map) });
+      frameClock.reset();
+    },
+    onIdle() { gameAudio.setSpraying(false); },
+  });
+  startScreen.classList.add('hidden');
+  canvas.removeAttribute('tabindex');
+  canvas.setAttribute('aria-label', 'Promo take preview');
+  resize();
+  return teaser?.teaserDistricts ?? [];
+}
+
+async function prepareTeaser(districts) {
   const { createSleighIntro } = await import('./cinematics/sleigh-intro.js');
   teaserIntro = createSleighIntro(introOverlay, {
     reducedMotion: reducedMotion.matches, heroModel: player.model, sleighParts, teaser: true,
   });
   teaserIntro.resize(viewWidth, viewHeight);
   await teaserIntro.prepare(renderer);
-  for (const id of teaserDistricts) {
+  for (const id of districts) {
     const root = world.prepare(id);
     weather.prepareSurfaces(root);
     await prepareScene(renderer, scene, camera, () => {}, { root });
@@ -1268,7 +1003,7 @@ function stepPromoTake(step) {
   promoReplay.beforeStep(player, runnerSession.dodge);
   update(step);
   if (promoReplay.take.teaserPart) {
-    sleighCache.poseDroppedPart(promoReplay.elapsed, promoReplay.take.teaserPart.drop);
+    arenaSession.poseDroppedPart(promoReplay.elapsed, promoReplay.take.teaserPart.drop);
   }
   promoReplay.afterStep(step);
 }
@@ -1335,7 +1070,7 @@ function finishIntro() {
   startGame({ transition: true });
 }
 
-function startGame({ transition = false } = {}) {
+function startGame({ transition = false, route } = {}) {
   if (!player.model || !renderingReady) return;
   gameAudio.unlock();
   previewingOutro = false;
@@ -1347,11 +1082,9 @@ function startGame({ transition = false } = {}) {
   sleighAssembly.clear();
   gameShell.classList.remove('sleigh-assembling');
   mapTransition.cancel(); finishMapTransition();
-  bankedScore = 0;
-  restartPenalty = 0;
+  campaign.reset(route);
   restartTargetIndex = null;
   updateScore();
-  foundParts = 0;
   updateSleighProgress();
   if (transition) transitionToDistrict(0);
   else enterDistrict({ index: 0 });
@@ -1364,11 +1097,11 @@ function startGame({ transition = false } = {}) {
   syncMouseAim();
 }
 
-function restartDistrict(index = restartTargetIndex ?? levelIndex) {
+function restartDistrict(index = restartTargetIndex ?? campaign.index) {
   if (!player.model || !renderingReady) return;
   stopVictoryCelebration();
   leaderboard.clearResult();
-  restartPenalty += RESTART_PENALTY;
+  campaign.chargeRetry();
   playing = false;
   runnerArrival = 0;
   runnerCrash = 0;
@@ -1385,25 +1118,17 @@ function restartDistrict(index = restartTargetIndex ?? levelIndex) {
   syncMouseAim();
 }
 
-function clearArena() {
+function clearDistrictEffects() {
   resetInput();
   stream.clear();
   seagulls.clear();
   biteEffects.clear();
   medkits.clear();
   player.tapTimer = 0;
-  player.powerTimer = 0;
-  player.skateTimer = 0;
-  player.skateBlend = 0;
-  arenaBoosts.clear();
-  sleighCache.clear();
   runnerReward.clear();
-  arenaCameos.clear();
-  for (const enemy of enemies) if (enemy.alive) disposeEnemy(enemy);
+  arenaSession.clear();
   effects.clear();
   dusterExplosion.clear();
-  enemies.length = 0;
-  arenaActors.length = 0;
 }
 
 function stopVictoryCelebration() {
@@ -1419,7 +1144,7 @@ function prepareDebugCutscene() {
   finishMapTransition();
   sleighAssembly.clear();
   gameShell.classList.remove('sleigh-assembling');
-  clearArena();
+  clearDistrictEffects();
 }
 
 function showDebugPicker(previousEntry) {
@@ -1437,7 +1162,7 @@ function showDebugPicker(previousEntry) {
 }
 
 function startVictoryDeparture(startAt = 0) {
-  clearArena();
+  clearDistrictEffects();
   world.activate('senate-square');
   world.reset();
   weather.enter('celebration', world.root);
@@ -1453,14 +1178,12 @@ function showVictoryPreview() {
   stopVictoryCelebration();
   leaderboard.clearResult();
   leaderboardScreen.classList.add('hidden');
-  bankedScore = 1797;
-  foundParts = itinerary.length;
-  levelIndex = itinerary.length - 1;
+  campaign.previewFinale(1797);
   updateSleighProgress();
   updateScore();
   startScreen.classList.add('hidden');
   gameShell.classList.add('sleigh-assembling');
-  sleighAssembly.start(foundParts - 1, reducedMotion.matches, null, gameAudio.fanfare);
+  sleighAssembly.start(campaign.index, reducedMotion.matches, null, gameAudio.fanfare);
 }
 
 function showFinalLeaderboard(title = 'HIGH SCORES') {
@@ -1491,14 +1214,14 @@ function endGame(won = false, { crashed = false } = {}) {
   player.turnSpeed = 0;
   player.model.material.opacity = 1;
   player.model.material.transparent = false;
-  restartTargetIndex = won ? null : levelIndex;
+  restartTargetIndex = won ? null : campaign.index;
   restartButton.textContent = won ? (previewingOutro ? 'REPLAY FINALE' : 'RESTART GAME') : 'RESTART LEVEL';
-  restartPenaltyLabel.textContent = `−${RESTART_PENALTY} SCORE`;
+  restartPenaltyLabel.textContent = `−${DISTRICT_RETRY_PENALTY} SCORE`;
   restartPenaltyLabel.hidden = won;
   resetCampaignButton.hidden = won && !(debugMaps && previewingOutro);
   resetCampaignButton.textContent = previewingOutro ? 'DEBUG MAPS' : 'RESTART GAME';
   shareScoreButton.disabled = debugMaps && previewingOutro;
-  if (!previewingOutro) leaderboard.submit(score, levelIndex + 1);
+  if (!previewingOutro) leaderboard.submit(score, campaign.index + 1);
   if (won) startVictoryDeparture();
   else showFinalLeaderboard(crashed ? 'CRASHED' : 'WASTED');
   blip(won ? 1046 : 80, .25);
@@ -1624,8 +1347,8 @@ pauseDialog.querySelector('form').addEventListener('submit', event => {
 });
 
 window.addEventListener('keydown', (event) => {
-  if (promoReplay) {
-    if (event.code === 'Escape' && !event.repeat) promoReplay.togglePanel();
+  if (promoMode) {
+    if (event.code === 'Escape' && !event.repeat) promoReplay?.togglePanel();
     return;
   }
   if (intro) {
@@ -1676,7 +1399,7 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 window.addEventListener('resize', resize);
-const mouseInput = promoReplay ? null : bindGameInput({
+const mouseInput = promoMode ? null : bindGameInput({
   canvas,
   movementZone: document.querySelector('#joystick-zone'),
   movementHandle: document.querySelector('.joystick-hint'),
@@ -1708,7 +1431,7 @@ resetCampaignButton.addEventListener('click', () => {
   else startGame({ transition: true });
 });
 function syncSound() {
-  gameAudio.setEnabled(soundEnabled && !promoTeaser);
+  gameAudio.setEnabled(soundEnabled && !teaserMode);
   for (const button of soundButtons) {
     button.setAttribute('aria-pressed', String(soundEnabled));
     button.setAttribute('aria-label', soundEnabled ? 'Mute sound' : 'Enable sound');

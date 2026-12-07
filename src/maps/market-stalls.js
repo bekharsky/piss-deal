@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { createSceneryModel } from './scenery-model.js';
+import { createMeshBatch } from '../models/mesh-batch.js';
 
 export function addMarketStalls(root, name, stalls, obstacle) {
-  const market = createSceneryModel(name);
+  const market = createMeshBatch(name);
   for (const { x, z, color, facing = 1 } of stalls) {
     for (const dx of [-1.67, 1.67]) for (const dz of [-1.2, 1.2]) {
       market.box('#73583e', x + dx, 1.15, z + dz, .12, 2.3, .12);

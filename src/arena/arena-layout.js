@@ -2,25 +2,6 @@ import { Vector3 } from 'three';
 
 const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-export function arenaBalance(strength) {
-  const step = strength - 1;
-  return {
-    guards: Math.min(6, 3 + strength),
-    guardPursuers: Math.min(4, 1 + strength),
-    patrols: [16, 19, 21, 23][Math.min(3, strength - 1)],
-    openingGeese: 2 + Math.floor(strength / 2),
-    openingGrace: strength === 1 ? 3 : 0,
-    biteGrace: 2.2 - step * .2,
-    firstArrival: strength >= 4 ? 53 - step * 7 : 8,
-    arrivalInterval: strength >= 4 ? 42 - step * 5 : 8,
-    arrivalJitter: strength >= 4 ? 7 : 2,
-    arrivalIntervalJitter: strength >= 4 ? 8 : 2,
-    arrivalSize: strength < 3 ? 1 : 2,
-    interceptInterval: 12 - step * 2,
-    interceptLimit: strength < 3 ? 1 : 2,
-  };
-}
-
 // Sample every region, then fill the largest gaps between occupied sites.
 export function spreadArenaPoints(world, count, avoid, accept = () => true, clearance = .75) {
   const { minX, maxX, minZ, maxZ } = world.bounds;

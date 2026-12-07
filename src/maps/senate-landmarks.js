@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createSceneryModel } from './scenery-model.js';
+import { createMeshBatch } from '../models/mesh-batch.js';
 
 const WHITE = '#eee9da', TRIM = '#fff9e8', STONE = '#b7b5aa';
 const COPPER = '#548576', SEAM = '#376858', GOLD = '#c6aa63';
@@ -168,7 +168,7 @@ function apostle(model, x, base, z, turn = 0) {
 }
 
 export function createCathedral() {
-  const church = createSceneryModel('Helsinki Cathedral');
+  const church = createMeshBatch('Helsinki Cathedral');
   const { box } = church;
   const base = 3.96, z = -35, wallHeight = 6.05;
   box(STONE, 0, base - .16, z, 23, .32, 16.3);
@@ -248,7 +248,7 @@ export function createCathedral() {
 }
 
 export function createCathedralSteps() {
-  const steps = createSceneryModel('Cathedral steps');
+  const steps = createMeshBatch('Cathedral steps');
   // Eighteen real risers; their footprint is blocked at the stair foot because
   // the combat simulation runs on the square's level ground.
   for (let i = 0; i < 18; i++) {
@@ -265,7 +265,7 @@ export function createCathedralSteps() {
 }
 
 export function createAlexanderMonument() {
-  const statue = createSceneryModel('Alexander II monument');
+  const statue = createMeshBatch('Alexander II monument');
   const granite = '#a78471', bronze = '#354f44';
   for (const [width, height, y] of [[3.6, .25, .125], [2.9, .22, .36], [2.1, .4, .67], [1.4, 2.0, 1.85], [1.8, .25, 2.95]]) {
     statue.box(granite, 0, y, 0, width, height, width);

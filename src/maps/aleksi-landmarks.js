@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createSceneryModel as model } from './scenery-model.js';
+import { createMeshBatch as model } from '../models/mesh-batch.js';
 
 // West-to-east route coordinates are compressed for play. North is the left
 // side (-1); the opposite Pohjola / Lundqvist pair shares one street block.

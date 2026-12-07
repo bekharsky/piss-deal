@@ -4,6 +4,8 @@ const PACK_RADIUS = 9;
 const PACK_SLOTS = 4;
 const GOOSE_SIGHT_MULTIPLIER = 1.75;
 const BERSERK_SIGHT_MULTIPLIER = 1.5;
+const MOVEMENT_SPACING = 1.17;
+const SPACING_TURNS = [0, .65, -.65, 1.25, -1.25].map(angle => ({ cos: Math.cos(angle), sin: Math.sin(angle) }));
 
 export function gooseDetectionRange(sprayRange, berserk = false) {
   return sprayRange * GOOSE_SIGHT_MULTIPLIER * (berserk ? BERSERK_SIGHT_MULTIPLIER : 1);
@@ -65,25 +67,28 @@ function updateAwareness(world, player, enemies, dt, time, sprayRange, guardLimi
   }
 }
 
-function moveWithSpacing(world, enemy, enemies, dx, dz) {
+function moveWithSpacing(world, enemy, enemies, spacingCandidates, dx, dz, step) {
   if (!enemy.home) {
     world.move(enemy, dx, dz, enemy.size);
     return;
   }
-  const safe = (x, z) => enemies.every(other => {
+  const safe = (x, z, candidates) => candidates.every(other => {
     if (other === enemy || !other.alive || other.arrival) return true;
-    const minimum = (enemy.size + other.size) * 1.17;
+    const minimum = (enemy.size + other.size) * MOVEMENT_SPACING;
     const next = (x - other.x) ** 2 + (z - other.z) ** 2;
     return next >= minimum ** 2 || next > (enemy.x - other.x) ** 2 + (enemy.z - other.z) ** 2 + 1e-8;
   });
-  const origin = { x: enemy.x, z: enemy.z };
-  for (const turn of [0, .65, -.65, 1.25, -1.25]) {
-    const next = { ...origin };
-    const mx = dx * Math.cos(turn) - dz * Math.sin(turn);
-    const mz = dx * Math.sin(turn) + dz * Math.cos(turn);
-    if (!safe(next.x + mx, next.z + mz)) continue;
+  const next = { x: enemy.x, z: enemy.z };
+  for (const { cos, sin } of SPACING_TURNS) {
+    next.x = enemy.x; next.z = enemy.z;
+    const mx = dx * cos - dz * sin;
+    const mz = dx * sin + dz * cos;
+    if (!safe(next.x + mx, next.z + mz, spacingCandidates)) continue;
     world.move(next, mx, mz, enemy.size);
-    if ((next.x !== origin.x || next.z !== origin.z) && safe(next.x, next.z)) {
+    // At a map edge navigation may clamp farther than the requested step.
+    const clamped = Math.abs(next.x - enemy.x) > step + 1e-8 || Math.abs(next.z - enemy.z) > step + 1e-8;
+    const candidates = clamped ? enemies : spacingCandidates;
+    if ((next.x !== enemy.x || next.z !== enemy.z) && safe(next.x, next.z, candidates)) {
       enemy.x = next.x; enemy.z = next.z;
       return;
     }
@@ -98,6 +103,7 @@ function ease(value) {
 }
 
 export function createArenaCombat({ world, player, enemies, animateEnemy, onBite, getSprayRange, getGuardLimit, onAttack, onChase }) {
+  const spacingCandidates = [];
   return {
     update(dt, time, playerDeltaX = 0, playerDeltaZ = 0) {
       const travel = Math.hypot(playerDeltaX, playerDeltaZ);
@@ -125,7 +131,7 @@ export function createArenaCombat({ world, player, enemies, animateEnemy, onBite
           enemy.flightExtension = 1 - flare;
           enemy.wingFlapAmount = enemy.wingOpen * (1 - flare);
           enemy.landingLift = .38 * flare * enemy.wingOpen;
-          animateEnemy(enemy, dt, time, false, 0);
+          animateEnemy(enemy, dt, false, 0);
           if (folded === 1) {
             enemy.x = arrival.targetX; enemy.z = arrival.targetZ;
             enemy.root.position.set(enemy.x, 0, enemy.z);
@@ -177,10 +183,26 @@ export function createArenaCombat({ world, player, enemies, animateEnemy, onBite
           const direction = (returning || packTarget) && destinationGap < .2
             ? { x: 0, z: 0 }
             : world.chase(enemy.x, enemy.z, destination.x, destination.z, returning);
+          let step = chaseSpeed * dt;
+          if (returning) step = Math.min(step * 1.35, destinationGap);
+          else if (packTarget) step = Math.min(step, Math.max(0, destinationGap - .16));
+          else if (pursuit > .1) {
+            const pace = chaseSpeed + (player.speed * (activeBerserk ? .96 : packFollowing ? .9 : .83) - chaseSpeed) * pursuit;
+            step = Math.min(pace * dt, Math.max(0, distance - biteReach * .85));
+          }
+          spacingCandidates.length = 0;
+          const checksSpacing = enemy.home && step > 0;
+          const spacingFactor = enemy.home ? 1.55 : .88;
           for (const other of enemies) {
             if (other === enemy || !other.alive || other.arrival) continue;
             const sx = enemy.x - other.x, sz = enemy.z - other.z;
-            const spacing = (enemy.size + other.size) * (enemy.home ? 1.55 : .88);
+            const size = enemy.size + other.size;
+            const spacing = size * spacingFactor;
+            if (checksSpacing) {
+              // Include any goose that could overlap after one rotated step.
+              const reach = size * MOVEMENT_SPACING + step + 1e-8;
+              if (Math.abs(sx) <= reach && Math.abs(sz) <= reach) spacingCandidates.push(other);
+            }
             // Most pairs are far apart. Check a cheap square first, then take
             // the square root only for actors that could actually overlap.
             if (Math.abs(sx) >= spacing || Math.abs(sz) >= spacing) continue;
@@ -192,16 +214,10 @@ export function createArenaCombat({ world, player, enemies, animateEnemy, onBite
           }
           const length = Math.hypot(direction.x, direction.z);
           if (length > .01) {
-            let step = chaseSpeed * dt;
-            if (returning) step = Math.min(step * 1.35, destinationGap);
-            else if (packTarget) step = Math.min(step, Math.max(0, destinationGap - .16));
-            else if (pursuit > .1) {
-              const pace = chaseSpeed + (player.speed * (activeBerserk ? .96 : packFollowing ? .9 : .83) - chaseSpeed) * pursuit;
-              const remaining = packTarget ? Math.hypot(packTarget.x - enemy.x, packTarget.z - enemy.z) : distance;
-              step = Math.min(pace * dt, Math.max(0, remaining - (packTarget ? .3 : biteReach * .85)));
-            }
             const oldX = enemy.x, oldZ = enemy.z;
-            if (step > 0) moveWithSpacing(world, enemy, enemies, direction.x / length * step, direction.z / length * step);
+            if (step > 0) {
+              moveWithSpacing(world, enemy, enemies, spacingCandidates, direction.x / length * step, direction.z / length * step, step);
+            }
             speed = Math.hypot(enemy.x - oldX, enemy.z - oldZ) / dt;
             heading = Math.atan2(direction.x, direction.z);
           } else if (returning) {
@@ -233,7 +249,7 @@ export function createArenaCombat({ world, player, enemies, animateEnemy, onBite
         const angle = Math.atan2(Math.sin(heading - yaw), Math.cos(heading - yaw));
         const turn = ((activeBerserk ? 21 : 10) + 15 * pursuit) * aggression * dt;
         enemy.root.rotation.y = Math.abs(angle) <= turn ? heading : yaw + Math.sign(angle) * turn;
-        animateEnemy(enemy, dt, time, attacking, speed);
+        animateEnemy(enemy, dt, attacking, speed);
       }
       return true;
     },

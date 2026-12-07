@@ -1,8 +1,8 @@
-import { createSceneryModel } from '../maps/scenery-model.js';
+import { createMeshBatch } from './mesh-batch.js';
 
 // The blade sits on y=0 and the toe points along +z, like the hero's feet.
 export function createSpeedSkates(offsets = [0]) {
-  const skate = createSceneryModel('Speed skates');
+  const skate = createMeshBatch('Speed skates');
   for (const x of offsets) {
     skate.box('#70d9f8', x, .16, .02, .17, .15, .39);
     skate.box('#2b608e', x, .26, -.075, .143, .25, .19);

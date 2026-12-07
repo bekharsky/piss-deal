@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { createTram, createHarbor } from './harbor-scenery.js';
+import { createHarbor } from './harbor-scenery.js';
+import { createArenaTram } from '../arena/arena-tram.js';
 import { registerBuilding } from '../world/building-visibility.js';
-import { createSceneryModel } from './scenery-model.js';
+import { createMeshBatch } from '../models/mesh-batch.js';
 import { addFacadeDetails, addPitchedRoof } from './facade-details.js';
 import { addTree } from './vegetation.js';
 import { createMap } from '../world/map.js';
@@ -144,7 +145,7 @@ function buildHarbor(scene, showPlazaMarket) {
     group.rotation.y = options.turn ?? 0;
     activeBuilding = {
       group, x, z,
-      solid: createSceneryModel(group.name), glowing: createSceneryModel('Lit windows'),
+      solid: createMeshBatch(group.name), glowing: createMeshBatch('Lit windows'),
     };
     const kind = options.kind ?? 'residential';
     const color = options.color ?? colors[buildingIndex % colors.length];
@@ -283,7 +284,7 @@ function buildHarbor(scene, showPlazaMarket) {
     part('box', '#33454b', x, 2.9, z, 0.4, 0.09, 0.4);
     obstacle(x, z, 0.22, 0.22, 2.95);
   }
-  const planting = createSceneryModel('Harbor garden trees');
+  const planting = createMeshBatch('Harbor garden trees');
   let treeIndex = 0;
   function planter(x, z) {
     part('box', '#727a77', x, 0.22, z, 1.3, 0.44, 1.3);
@@ -379,7 +380,7 @@ function buildHarbor(scene, showPlazaMarket) {
     part('cylinder', '#334b52', x, .15, -28.45, .24, .3, .24);
     part('box', '#334b52', x, .31, -28.45, .4, .08, .15);
   }
-  const tram = createTram(scene, { z: BOULEVARD_Z, initialWait: 10 });
+  const tram = createArenaTram(scene, { z: BOULEVARD_Z, initialWait: 10 });
   const harbor = createHarbor(scene);
   const duster = createDaciaDuster(scene, { x: 6, z: -1.5, rotation: Math.PI / 2 });
   for (const x of [-26, 9, 26]) obstacle(x, -26.6, 1.3, .62, 5.4);

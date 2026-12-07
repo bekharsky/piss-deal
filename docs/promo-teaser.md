@@ -17,7 +17,7 @@ The teaser is staged in the game engine. The export formats are 1920 × 1080 (16
 | 17.5–19.5 s | On Aleksanterinkatu, he threads the gap between two moving trams. The rush of the tram carries into the next fight. | — |
 | 19.5–23.5 s | At Central Station, a goose rushes him from the side. He pivots while moving, fires at close range and accelerates through the gap. | — |
 | 23.5–26 s | Back in Jätkäsaari, he runs straight for the gold runner. A record scratch stops the action music as he reaches it. | — |
-| 26–30 s | Match cut to the runner beneath Santa’s rebuilt sleigh, already airborne. The fanfare starts on the cut. The title and address hold as Santa flies away. | **On screen:** PISS DEAL · piss-deal.online<br>**Voice-over:** “Piss Deal.” |
+| 26–30 s | Match cut to the runner beneath Santa’s rebuilt sleigh, already airborne. The fanfare starts on the cut. The title and call to action hold as Santa flies away. | **On screen:** PISS DEAL<br>HELP SANTA!<br>piss-deal.online<br>**Voice-over:** “Piss Deal. Help Santa at Piss Deal dot online.” |
 
 ## Scripted demo recordings
 

@@ -470,7 +470,7 @@ test('real frontages keep their street sides, opposite neighbours and a lower Se
   const cameoGeometries = new Set();
   for (const kind of CAMEO_KINDS) map.root.getObjectByName(`cameo ${kind}`).traverse(node => { if (node.geometry) cameoGeometries.add(node.geometry); });
   const extraTraffic = new Set();
-  for (const name of ['goose goose', 'roadwork cone', 'roadwork barrier']) {
+  for (const name of ['Runner goose template', 'roadwork cone', 'roadwork barrier']) {
     map.root.getObjectByName(name).traverse(node => { if (node.geometry) extraTraffic.add(node.geometry); });
   }
   const geometries = new Set(); map.root.traverse(node => { if (node.geometry && !cameoGeometries.has(node.geometry) && !extraTraffic.has(node.geometry)) geometries.add(node.geometry); });

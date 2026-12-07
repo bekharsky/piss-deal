@@ -3,8 +3,8 @@ import { registerBuilding } from '../world/building-visibility.js';
 import { createMap } from '../world/map.js';
 import { overlaps } from '../world/navigation.js';
 import { addTree } from './vegetation.js';
-import { createSceneryModel } from './scenery-model.js';
-import { createTram } from './tram.js';
+import { createMeshBatch } from '../models/mesh-batch.js';
+import { createArenaTram } from '../arena/arena-tram.js';
 import { createKamppiCentre, createKamppiChapel, createEntrepreneursMonument, createKasarmi, createLasipalatsi, createLasipalatsiClockTower, createAmosRexMound, createKamppiCityBlock, LASIPALATSI_PASSAGES, lasipalatsiWallSpans } from './kamppi-landmarks.js';
 import { addChristmasDecorations } from './christmas-decor.js';
 
@@ -44,7 +44,7 @@ export const kamppiSquareMap = {
 
 function buildKamppi(root) {
   const colliders = [], buildings = [];
-  const street = createSceneryModel('Narinkkatori street furniture');
+  const street = createMeshBatch('Narinkkatori street furniture');
   const obstacle = (x, z, w, d, height) => colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, height });
   const propObstacle = (x, z, w, d, height) => obstacle(x, z, Math.max(.14, w - .36), Math.max(.14, d - .36), height);
   function addBuilding(group) {
@@ -94,7 +94,7 @@ function buildKamppi(root) {
   // A low glazed return joins the mall and gives the western walk a street
   // frontage, rather than leaving a broad strip of empty plaza beside it.
   const gallery = createKamppiCityBlock({ name: 'Kamppi west gallery', x: -31.5, z: -8, width: 22, depth: 7, height: 4.3, color: '#8b9d91', turn: -Math.PI / 2, glass: true });
-  const shades = createSceneryModel('Gallery canopies');
+  const shades = createMeshBatch('Gallery canopies');
   for (const x of [-7, 0, 7]) {
     shades.box('#d9d1b4', x, 2.4, 4.05, 5.1, .12, 1.2);
     shades.box('#6d8777', x, 2.3, 4.62, 5.1, .18, .08);
@@ -217,7 +217,7 @@ function buildKamppi(root) {
     street.box('#e4dbb6', -40.5, 3.53, z, .55, .1, .55);
     propObstacle(-40.5, z, .22, .22, 3.6);
   }
-  const terrace = createSceneryModel('Narinkkatori cafe terrace');
+  const terrace = createMeshBatch('Narinkkatori cafe terrace');
   for (const x of [17, 22, 27]) {
     terrace.geometry('#aa8f65', new THREE.CylinderGeometry(.72, .72, .1, 16).translate(x, .95, 11));
     terrace.geometry('#455850', new THREE.CylinderGeometry(.055, .12, .9, 8).translate(x, .45, 11));
@@ -232,7 +232,7 @@ function buildKamppi(root) {
     }
   }
   root.add(terrace.finish({ vertexColors: true }));
-  const bikes = createSceneryModel('Kasarmi city bikes');
+  const bikes = createMeshBatch('Kasarmi city bikes');
   for (let x = -14; x <= 3; x += 1.7) {
     for (const dx of [-.38, .38]) bikes.geometry('#465a57', new THREE.TorusGeometry(.28, .035, 6, 12).translate(x + dx, .31, 12.5));
     bikes.box('#d9be53', x, .53, 12.5, .8, .1, .13);
@@ -252,7 +252,7 @@ function buildKamppi(root) {
     new THREE.MeshStandardMaterial({ color: '#b9dce4', roughness: .24, metalness: .06 }),
   );
   ice.name = 'Amos Rex ice rink'; ice.rotation.x = -Math.PI / 2; ice.position.set(rinkX, .018, rinkZ); ice.receiveShadow = true; root.add(ice);
-  const rink = createSceneryModel('Amos Rex rink boards');
+  const rink = createMeshBatch('Amos Rex rink boards');
   const rinkRail = (x, z, w, d) => {
     rink.box('#f0eee3', x, .44, z, w, .82, d);
     rink.box('#7d5840', x, .12, z, w + .04, .2, d + .04);
@@ -285,7 +285,7 @@ function buildKamppi(root) {
 
   // Fill the eastern half of the usable square in rows. Keep the north–south
   // spine at x=0 and the cross-square walk in front of Kasarmi open.
-  const winterMarket = createSceneryModel('Narinkkatori winter market');
+  const winterMarket = createMeshBatch('Narinkkatori winter market');
   const canopies = ['#b95345', '#557761', '#c59a4c', '#426b78'];
   const marketRows = [
     { z: -15, xs: [5, 16, 27] },
@@ -324,7 +324,7 @@ function buildKamppi(root) {
     from: [x, 4.4, -18.9], to: [x, 4.4, 3.2], sag: .45, spacing: .75, lanternSpacing: 2.8, figureSpacing: 8,
   }));
 
-  const bikeParking = createSceneryModel('Kamppi Narinkkatori bicycle parking');
+  const bikeParking = createMeshBatch('Kamppi Narinkkatori bicycle parking');
   for (const z of [-17]) {
     bikeParking.box('#62756c', 35, .07, z, 3.3, .12, .12);
     for (let bike = 0; bike < 3; bike++) {
@@ -390,7 +390,7 @@ function buildKamppi(root) {
     ],
   });
 
-  const boundary = createSceneryModel('Kamppi Square boundary');
+  const boundary = createMeshBatch('Kamppi Square boundary');
   const { minX, maxX, minZ, maxZ } = kamppiSquareMap.bounds;
   for (const x of [minX, maxX]) boundary.box('#c8cbbc', x, .026, (minZ + maxZ) / 2, .22, .05, maxZ - minZ);
   for (const z of [minZ, maxZ]) boundary.box('#c8cbbc', (minX + maxX) / 2, .026, z, maxX - minX, .05, .22);
@@ -406,7 +406,7 @@ function buildKamppi(root) {
   }
   root.add(boundary.finish({ vertexColors: true }));
 
-  const tram = createTram(root, { z: TRAM_Z, display: '', extent: 52, initialWait: 9, coordinateScale: HORIZONTAL_SCALE });
+  const tram = createArenaTram(root, { z: TRAM_Z, display: '', extent: 52, initialWait: 9, coordinateScale: HORIZONTAL_SCALE });
   let tramCell = null;
   const tramColliders = [[], [tram.collider]];
   return {
