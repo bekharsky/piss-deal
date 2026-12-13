@@ -101,26 +101,31 @@
       scene.add(bird.root);
       enemies.push(bird);
       player.x = 5;
+      player.z = .95;
     }
     const focus = new THREE.Vector3();
-    let last, elapsed = 0;
+    let last, elapsed = 0, simulationTime = 0;
     reset();
     function frame(now) {
       const dt = Math.min((now - (last ?? now)) / 1000, .06) * .8;
       last = now;
       elapsed += dt;
+      simulationTime += dt;
       if (elapsed >= 7) { reset(); elapsed = 0; }
-      const dx = elapsed > 1.9 ? -player.speed * dt : 0;
+      const dx = elapsed > 1.95 && elapsed < 3.1 ? -.65 * player.speed * dt : 0;
+      const dz = elapsed > 1.95 && elapsed < 5.3 ? (elapsed < 3.1 ? .8 : -1) * player.speed * dt : 0;
+      player.z += dz;
       player.x += dx;
       hero.mesh.position.set(player.x, 0, player.z);
-      hero.mesh.rotation.y = -Math.PI / 2;
-      animateHero(hero, elapsed * 10, dx ? 1 : 0);
-      combat.update(dt, elapsed, dx, 0);
+      if (dx || dz) hero.mesh.rotation.y = Math.atan2(dx, dz);
+      animateHero(hero, elapsed * 10, dx || dz ? 1 : 0);
+      combat.update(dt, simulationTime, dx, dz);
       const bird = enemies[0];
       if (bird.arrival) {
         phase.textContent = !bird.airborne ? 'Складывает крылья' : bird.landingLift > .04 ? 'Заходит на посадку'
           : bird.wingOpen < .98 ? 'Раскрывает крылья' : 'Летит к посту';
-      } else phase.textContent = bird.interest > 0 ? 'Бежит за героем' : 'Охраняет пост';
+      } else if (bird.swoop) phase.textContent = bird.swoop.descending ? 'Снижается' : 'Заходит на перехват';
+      else phase.textContent = bird.interest > 0 ? 'Бежит за героем' : 'Охраняет пост';
       const nearHero = 1 - THREE.MathUtils.smoothstep(Math.hypot(bird.x - player.x, bird.z - player.z), 2.2, 4.8);
       focus.set(THREE.MathUtils.lerp(bird.x, player.x, .32 * nearHero),
         bird.root.position.y * .85 + .6 + .9 * nearHero, THREE.MathUtils.lerp(bird.z, player.z, .32 * nearHero));

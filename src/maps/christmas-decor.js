@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const LIT_COLORS = ['#fff0ba', '#ffd76c', '#fff0ba', '#f5c65a', '#fff0ba'];
+const LIT_COLORS = ['#fff1ae', '#ff5943', '#ffcd55', '#85ffe1', '#ffcd55'];
 
 function setInstance(mesh, index, position, quaternion, scale) {
   const object = new THREE.Object3D();
@@ -28,10 +28,41 @@ function addLitSegment(segments, bulbs, from, to, radius = .022, bulbSpacing = .
   for (let index = 0; index <= count; index++) bulbs.push(from.clone().lerp(to, index / count));
 }
 
-function addLitWirework(root, segments, bulbs, name, bulbRadius = .045, bulbGeometry) {
+// A camera-facing glow and a hot centre share one quad, even on dense wire sculptures.
+function addBulbs(root, positions, radius, name, colors = ['#ffcc68']) {
+  const material = new THREE.MeshBasicMaterial({
+    transparent: true, depthWrite: false, toneMapped: false,
+  });
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = 'varying vec2 bulb;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+      bulb = position.xy * 2.;
+      vec4 mvPosition = modelViewMatrix * instanceMatrix[3];
+      mvPosition.xy += position.xy * length(instanceMatrix[0].xyz);
+      gl_Position = projectionMatrix * mvPosition;
+    `);
+    shader.fragmentShader = 'varying vec2 bulb;\n' + shader.fragmentShader.replace('#include <color_fragment>', `
+      #include <color_fragment>
+      float r = length(bulb);
+      float core = 1. - smoothstep(.12, .28, r);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .94, .72), core * .62);
+      diffuseColor.a = core + .56 * pow(max(0., 1. - r), 3.);
+    `);
+  };
+  const lights = new THREE.InstancedMesh(new THREE.PlaneGeometry(), material, positions.length);
+  lights.name = name;
+  const transform = new THREE.Matrix4().makeScale(radius * 10, radius * 10, radius * 10);
+  const palette = colors.map(color => new THREE.Color(color));
+  positions.forEach((position, index) => {
+    lights.setMatrixAt(index, transform.setPosition(position));
+    lights.setColorAt(index, palette[index % palette.length]);
+  });
+  root.add(lights);
+}
+
+function addLitWirework(root, segments, bulbs, name, bulbRadius = .045) {
   if (segments.length) {
     const wire = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(1, 1, 1, 5),
+      new THREE.CylinderGeometry(1, 1, 1, 4, 1, true),
       new THREE.MeshStandardMaterial({
         color: '#d4a447', emissive: '#a86912', emissiveIntensity: .65,
         roughness: .5, metalness: .2,
@@ -44,32 +75,19 @@ function addLitWirework(root, segments, bulbs, name, bulbRadius = .045, bulbGeom
     wire.castShadow = false; wire.receiveShadow = false;
     root.add(wire);
   }
-  if (bulbs.length) {
-    const lights = new THREE.InstancedMesh(
-      bulbGeometry ?? new THREE.SphereGeometry(1, 6, 4),
-      new THREE.MeshBasicMaterial({ color: '#ffe1a0', toneMapped: false }),
-      bulbs.length,
-    );
-    lights.name = `${name} warm bulbs`;
-    bulbs.forEach((position, index) => setInstance(
-      lights, index, position, new THREE.Quaternion(), new THREE.Vector3(bulbRadius, bulbRadius, bulbRadius),
-    ));
-    lights.instanceMatrix.needsUpdate = true;
-    lights.castShadow = false; lights.receiveShadow = false;
-    root.add(lights);
-  }
+  if (bulbs.length) addBulbs(root, bulbs, bulbRadius, `${name} warm bulbs`);
 }
 
 function addLights(root, strands) {
   if (!strands.length) return;
-  const wireMatrices = [], bulbPositions = [], bulbColors = [], lanternPositions = [];
+  const wireMatrices = [], bulbPositions = [], lanternPositions = [];
   const yAxis = new THREE.Vector3(0, 1, 0);
   for (const strand of strands) {
     const from = new THREE.Vector3(...strand.from), to = new THREE.Vector3(...strand.to);
     const span = to.clone().sub(from), length = span.length();
     if (!length) continue;
     const sag = strand.sag ?? .7, spacing = strand.spacing ?? 1.25;
-    const segments = Math.max(8, Math.ceil(length * 3));
+    const segments = Math.max(8, Math.ceil(length * .85));
     let previous = null;
     const pointAt = t => new THREE.Vector3(
       from.x + span.x * t,
@@ -92,7 +110,6 @@ function addLights(root, strands) {
     for (let bulb = 0; bulb <= bulbCount; bulb++) {
       const t = bulb / bulbCount;
       bulbPositions.push(pointAt(t));
-      bulbColors.push(LIT_COLORS[bulb % LIT_COLORS.length]);
     }
 
     const lanternCount = Math.max(2, Math.floor(length / (strand.lanternSpacing ?? 2.7)));
@@ -105,7 +122,7 @@ function addLights(root, strands) {
   }
   if (wireMatrices.length) {
     const wires = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(1, 1, 1, 5),
+      new THREE.CylinderGeometry(1, 1, 1, 4, 1, true),
       new THREE.MeshStandardMaterial({ color: '#385342', roughness: .75 }),
       wireMatrices.length,
     );
@@ -115,22 +132,7 @@ function addLights(root, strands) {
     wires.receiveShadow = false;
     root.add(wires);
   }
-  if (bulbPositions.length) {
-    const bulbs = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(.06, 7, 5),
-      new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }),
-      bulbPositions.length,
-    );
-    bulbPositions.forEach((position, index) => {
-      setInstance(bulbs, index, position, new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
-      bulbs.setColorAt(index, new THREE.Color(bulbColors[index]));
-    });
-    bulbs.instanceMatrix.needsUpdate = true;
-    if (bulbs.instanceColor) bulbs.instanceColor.needsUpdate = true;
-    bulbs.castShadow = false;
-    bulbs.receiveShadow = false;
-    root.add(bulbs);
-  }
+  if (bulbPositions.length) addBulbs(root, bulbPositions, .095, 'Festive string lights', LIT_COLORS);
   if (lanternPositions.length) {
     const profile = [
       [.045, 0], [.12, .025], [.17, .09], [.15, .14],
@@ -138,7 +140,7 @@ function addLights(root, strands) {
       [.105, .44], [.15, .48], [.12, .5], [.045, .52],
     ].map(([radius, height]) => new THREE.Vector2(radius, height));
     const lanterns = new THREE.InstancedMesh(
-      new THREE.LatheGeometry(profile, 10),
+      new THREE.LatheGeometry(profile, 6),
       new THREE.MeshStandardMaterial({
         color: '#ffc943', emissive: '#df8b12', emissiveIntensity: .7,
         roughness: .45, metalness: .04,
@@ -198,8 +200,8 @@ function addWireFigures(root, strands) {
   }
   if (!segments.length) return;
   const figures = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(1, 1, 1, 5),
-    new THREE.MeshStandardMaterial({ color: '#dba938', roughness: .5, metalness: .28 }),
+    new THREE.CylinderGeometry(1, 1, 1, 4, 1, true),
+    new THREE.MeshBasicMaterial({ color: '#ffda80', toneMapped: false }),
     segments.length,
   );
   segments.forEach((part, index) => setInstance(figures, index, part.position, part.quaternion, part.scale));
@@ -457,7 +459,7 @@ function addLightCones(root, cones, colliders) {
   bases.instanceMatrix.needsUpdate = true;
   bases.receiveShadow = true;
   root.add(bases);
-  addLitWirework(root, wires, bulbs, 'Cone Christmas trees', .042, new THREE.OctahedronGeometry(1));
+  addLitWirework(root, wires, bulbs, 'Cone Christmas trees', .042);
 }
 
 function addGroundFigures(root, groundFigures, colliders) {

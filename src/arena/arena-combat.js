@@ -102,8 +102,43 @@ function ease(value) {
   return t * t * (3 - 2 * t);
 }
 
+// A short, steerable takeoff becomes a committed pass. A sidestep leaves
+// the bird travelling along its old heading until it flares and touches down.
+function steerSwoop(enemy, direction, distance, dt) {
+  const flight = enemy.swoop;
+  flight.age += dt;
+  if (distance < 2.75) flight.committed = true;
+  const target = Math.atan2(direction.x, direction.z);
+  const delta = Math.atan2(Math.sin(target - flight.yaw), Math.cos(target - flight.yaw));
+  const turn = flight.committed || flight.descending ? 0 : Math.max(-3 * dt, Math.min(3 * dt, delta));
+  flight.yaw += turn;
+  direction.x = Math.sin(flight.yaw);
+  direction.z = Math.cos(flight.yaw);
+  enemy.bank += (-turn / dt * .16 - enemy.bank) * (1 - Math.exp(-9 * dt));
+  return ease(flight.age / .36);
+}
+
+function poseSwoop(enemy, dt, landing) {
+  const flight = enemy.swoop;
+  if (landing || flight.age > 1.85 || flight.committed) flight.descending = true;
+  if (flight.descending) flight.flare = Math.min(1, flight.flare + dt / .55);
+  const lift = ease(flight.age / .38) * (1 - ease(flight.flare));
+  enemy.wingOpen = ease(flight.age / .23) * (1 - ease((flight.flare - .45) / .55));
+  enemy.flightExtension = lift;
+  enemy.wingFlapAmount = enemy.wingOpen * (1 - .78 * ease((flight.age - .54) / .47));
+  enemy.landingLift = .34 * flight.flare * enemy.wingOpen;
+  enemy.airborne = lift > 0;
+  enemy.root.position.set(enemy.x, .87 * lift, enemy.z);
+  enemy.hitHeight = flight.groundHeight + .87 * lift;
+  if (flight.flare === 1) {
+    enemy.swoop = null;
+    enemy.bank = 0;
+  }
+}
+
 export function createArenaCombat({ world, player, enemies, animateEnemy, onBite, getSprayRange, getGuardLimit, onAttack, onChase }) {
   const spacingCandidates = [];
+  let nextSwoop = 0;
   return {
     update(dt, time, playerDeltaX = 0, playerDeltaZ = 0) {
       const travel = Math.hypot(playerDeltaX, playerDeltaZ);
@@ -176,6 +211,14 @@ export function createArenaCombat({ world, player, enemies, animateEnemy, onBite
         if (attacking && (!enemy.attacking || landingBite)) onAttack?.(enemy);
         enemy.attacking = attacking;
         let heading = Math.atan2(vx, vz);
+        if (time >= nextSwoop && !enemy.swoop && enemy.interest > 0 && !packFollowing && !enemy.hit
+          && running > .5 && distance > 3.5 && distance < 9
+          && world.lineClear(enemy.x, enemy.z, player.x, player.z, enemy.size)) {
+          const side = Math.sin(enemy.gait) < 0 ? -1 : 1;
+          enemy.swoop = { age: 0, flare: 0, yaw: heading + side * .65, groundHeight: enemy.hitHeight };
+          enemy.bank = 0;
+          nextSwoop = time + 3.4;
+        }
         let speed = 0;
         if (!attacking) {
           const destination = returning ? enemy.intercept ?? enemy.home : packTarget ?? player;
@@ -212,6 +255,11 @@ export function createArenaCombat({ world, player, enemies, animateEnemy, onBite
               direction.z += sz / separation * (spacing - separation) * 1.8;
             }
           }
+          if (enemy.swoop && dt > 0 && !returning && !packTarget && !enemy.hit) {
+            const thrust = steerSwoop(enemy, direction, distance, dt);
+            const glide = thrust * (1 - ease(enemy.swoop.flare));
+            step += (player.speed * 1.32 * dt - step) * glide;
+          }
           const length = Math.hypot(direction.x, direction.z);
           if (length > .01) {
             const oldX = enemy.x, oldZ = enemy.z;
@@ -236,6 +284,7 @@ export function createArenaCombat({ world, player, enemies, animateEnemy, onBite
           }
           if (onBite(enemy, damage) === false) return false;
         }
+        if (enemy.swoop) poseSwoop(enemy, dt, returning || packFollowing || attacking || enemy.hit > 0 || speed < .05);
         if (!returning && speed > .05) {
           enemy.chaseCallIn = (enemy.chaseCallIn ?? 0) - dt;
           if (enemy.chaseCallIn <= 0) {

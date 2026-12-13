@@ -230,7 +230,7 @@ export function createArenaSession({
     enemy.hp -= impact.damage;
     enemy.hit = .18;
     world.move(enemy, direction.x * impact.knockback, direction.z * impact.knockback, enemy.size);
-    enemy.root.position.set(enemy.x, 0, enemy.z);
+    enemy.root.position.set(enemy.x, enemy.root.position.y, enemy.z);
     if (enemy.hp <= 0) defeatGoose(enemy);
   }
 

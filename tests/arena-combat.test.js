@@ -257,3 +257,31 @@ test('ordinary geese notice at 1.75 spray lengths and aggressive geese see 1.5 t
     assert.equal(bird.interest > 0, notices);
   }
 });
+
+test('a low pass banks, commits to its heading and lands after the player dodges', () => {
+  const bird = { ...enemy(-6), home: { x: -6, z: 0 }, interest: 0, interestGrace: 4,
+    leash: 20, noticeRange: 12, hitHeight: .5, gait: 0 };
+  const { combat, player, world, bites } = fixture([bird]);
+  player.speed = 3.6;
+  world.chase = (x, z, tx, tz) => ({ x: tx - x, z: tz - z });
+  const dt = 1 / 60;
+  let time = 0;
+  function step(dz = 0) {
+    player.z += dz;
+    time += dt;
+    combat.update(dt, time, 0, dz);
+  }
+  for (let i = 0; i < 18; i++) step(player.speed * dt);
+  assert.ok(bird.airborne && bird.hitHeight > 1 && Math.abs(bird.bank) > .05);
+  for (let i = 0; i < 90 && !bird.swoop?.committed; i++) step();
+  assert.ok(bird.swoop?.committed);
+  const yaw = bird.swoop.yaw;
+  for (let i = 0; i < 25; i++) step(-player.speed * dt);
+  assert.equal(bird.swoop.yaw, yaw);
+  for (let i = 0; i < 10; i++) step(-player.speed * dt);
+  assert.equal(bird.swoop, null);
+  assert.equal(bird.airborne, false);
+  assert.equal(bird.hitHeight, .5);
+  assert.equal(bird.wingOpen, 0);
+  assert.equal(bites.length, 0);
+});

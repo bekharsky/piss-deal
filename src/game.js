@@ -1285,7 +1285,9 @@ function animate(now) {
     phase: player.runTime * (skating ? .32 : 1),
   });
   if (isRunner()) runnerSession.present(view.position);
-  if (!pauseDialog.open && !gameInterlude() && !victoryFlight.visible) weather.update(dt, isRunner() ? runnerSession.state.distance : 0);
+  if (!pauseDialog.open && !gameInterlude() && !victoryFlight.visible) {
+    weather.update(dt, isRunner() ? runnerSession.state.distance : 0, playing && !reducedMotion.matches ? player : null);
+  }
   if (player.model && !sleighAssembly.active && !intro && !victoryFlight.visible) world.updateVisibility(view, player.root, HERO_HEIGHT, dt);
   if (radarSleigh) {
     updateSleighRadar(dt);

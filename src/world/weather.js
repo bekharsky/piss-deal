@@ -2,13 +2,13 @@ import * as THREE from 'three';
 
 const conditions = {
   celebration: { horizon: '#334967', sky: '#111d3d', cloud: '#54627c', cloudiness: .3, sun: '#ffe0bd', fill: '#bfd8ff', bounce: '#6e627a', direct: 2.15, ambient: 1.65, shadow: .72, near: 45, far: 145 },
-  clear: { horizon: '#d7dbcc', sky: '#5893ad', cloud: '#fff0d4', cloudiness: .5, sun: '#ffe3b8', fill: '#c4e0ea', bounce: '#b58a76', direct: 2.7, ambient: 1.85, shadow: .83, near: 44, far: 134 },
-  rain: { horizon: '#99b0b7', sky: '#40586d', cloud: '#738793', cloudiness: .96, sun: '#d1e2f4', fill: '#ccdfec', bounce: '#967e79', direct: 1.05, ambient: 2.15, shadow: .45, near: 30, far: 100 },
-  snow: { horizon: '#d4dfe2', sky: '#899bb8', cloud: '#eef0ec', cloudiness: .78, sun: '#ffead7', fill: '#dae5ff', bounce: '#c8c8c2', direct: 1.45, ambient: 2.05, shadow: .55, near: 26, far: 104 },
+  clear: { horizon: '#f2ac91', sky: '#46417e', cloud: '#ffcbac', cloudiness: .42, sun: '#ffbf82', fill: '#aac6ff', bounce: '#927096', direct: 2.45, ambient: 1.55, shadow: .86, near: 36, far: 121 },
+  rain: { horizon: '#8996bd', sky: '#21305a', cloud: '#706f99', cloudiness: .92, sun: '#ffccb1', fill: '#9abaff', bounce: '#775683', direct: 1.3, ambient: 1.55, shadow: .55, near: 30, far: 96 },
+  snow: { horizon: '#958ebc', sky: '#172951', cloud: '#aa9cc4', cloudiness: .62, sun: '#ffcea0', fill: '#92afff', bounce: '#846895', direct: 1.45, ambient: 1.36, shadow: .77, near: 26, far: 88 },
 };
 
 export function chooseWeather(roll) {
-  return roll < .55 ? 'clear' : roll < .82 ? 'rain' : 'snow';
+  return roll < .25 ? 'clear' : roll < .32 ? 'rain' : 'snow';
 }
 
 function createSky() {
@@ -17,7 +17,7 @@ function createSky() {
     cloudiness: { value: 0.5 }, skyTime: { value: 0 },
   };
   const material = new THREE.ShaderMaterial({
-    uniforms, side: THREE.BackSide, depthWrite: false, depthTest: false,
+    uniforms, side: THREE.BackSide, depthWrite: false, depthTest: true,
     vertexShader: `
       varying vec3 direction;
       void main() {
@@ -32,7 +32,7 @@ function createSky() {
       uniform float cloudiness, skyTime;
       void main() {
         vec3 d = normalize(direction);
-        vec3 colour = mix(horizon, sky, smoothstep(-.04, .32, d.y));
+        vec3 colour = mix(horizon, sky, smoothstep(-.17, .24, d.y));
         // Slow layered cloud banks keep the city sky from reading as a flat fill.
         vec2 p = d.xz / max(.28, d.y + .62) + vec2(skyTime * .012, -skyTime * .004);
         float cloudForm = .5
@@ -46,7 +46,7 @@ function createSky() {
       }`,
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), material);
-  dome.name = 'Baltic sky'; dome.frustumCulled = false; dome.renderOrder = -1000;
+  dome.name = 'Baltic sky'; dome.frustumCulled = false; dome.renderOrder = 1000;
   return dome;
 }
 
@@ -102,9 +102,70 @@ function createPrecipitation(count) {
   return field;
 }
 
+// Keep snow particles in street coordinates so lane changes leave a curved wake
+// even on scrolling courses where the runner stays at z = 0.
+function createPowderTrail() {
+  const count = 80;
+  const geometry = new THREE.BufferGeometry();
+  const positions = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+  positions.setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('position', positions);
+  const trail = new THREE.Points(geometry, new THREE.PointsMaterial({
+    color: '#e5f5ff', size: .13, opacity: .8, transparent: true, depthWrite: false, toneMapped: false,
+  }));
+  trail.frustumCulled = false;
+  const particles = Array.from({ length: count }, () => ({ age: 1, lifetime: 0 }));
+  let lastX, lastZ, index = 0, remainder = 0;
+  function reset() {
+    if (lastX === undefined && !trail.visible) return;
+    lastZ = undefined;
+    trail.visible = false;
+    lastX = undefined;
+    remainder = 0;
+    for (const particle of particles) particle.age = 1;
+  }
+  function update(dt, player, travel) {
+    const x = player.x, z = player.z - travel;
+    const dx = x - (lastX ?? x), dz = z - (lastZ ?? z);
+    const length = Math.hypot(dx, dz);
+    if (length > 2) reset();
+    else if (length > 0) {
+      const spacing = .075;
+      for (let d = spacing - remainder; d <= length; d += spacing) {
+        const particle = particles[index];
+        const side = Math.sin(index * 2.4) * .46;
+        particle.x = lastX + (dx * d + dz * side) / length;
+        particle.z = lastZ + (dz * d - dx * side) / length;
+        particle.vx = dz / length * side * 2;
+        particle.vz = -dx / length * side * 2;
+        particle.age = -dt * d / length;
+        particle.lifetime = .24 + .18 * (index % 7) / 6;
+        index = (index + 1) % count;
+      }
+      remainder = (remainder + length) % spacing;
+    }
+    lastX = x;
+    lastZ = z;
+    let visible = 0;
+    for (const particle of particles) {
+      particle.age += dt;
+      const t = particle.age;
+      if (t >= particle.lifetime) continue;
+      positions.setXYZ(visible++, particle.x + t * particle.vx, .045 + 6 * t * (particle.lifetime - t),
+        particle.z + t * particle.vz + travel);
+    }
+    trail.visible = visible > 0;
+    geometry.setDrawRange(0, visible);
+    if (visible) positions.needsUpdate = true;
+  }
+  reset();
+  return { trail, reset, update };
+}
+
 export function createWeather(scene, fill, sun, { compact = false } = {}) {
   const sky = createSky(), field = createPrecipitation(compact ? 1050 : 1950);
-  scene.add(sky, field);
+  const powder = createPowderTrail();
+  scene.add(sky, field, powder.trail);
   const surfaceWeather = { value: new THREE.Vector2() }, travel = field.material.uniforms.travel;
   const treated = new WeakSet();
   const fog = new THREE.Fog(0, 40, 130);
@@ -139,11 +200,13 @@ export function createWeather(scene, fill, sun, { compact = false } = {}) {
             float raised = smoothstep(.15,1.9,cityPosition.y);
             float wet = surfaceWeather.x * top;
             pool = wet * smoothstep(.49,.9,brush) * (1.-.65*raised);
-            float frost = surfaceWeather.y * top * (.11 + .22*brush + .43*raised);
+            float frost = surfaceWeather.y * top * (.045 + .24*brush + .57*raised);
             float baseValue = dot(diffuseColor.rgb, vec3(.22,.68,.10));
             diffuseColor.rgb *= 1.-.42*wet;
-            diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.65,.79,.83)*(.58+.42*smoothstep(.02,.55,baseValue)),frost);
-            roughnessFactor = mix(roughnessFactor,.34,pool);
+            diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.46,.61,.94)*(.58+.42*smoothstep(.02,.55,baseValue)),frost);
+            float ice = surfaceWeather.y * top * (1.-raised) * smoothstep(.24,.83,brush);
+            diffuseColor.rgb *= mix(vec3(1.), vec3(.38,.49,.79), surfaceWeather.y * (1.-raised));
+            roughnessFactor = mix(roughnessFactor,.34,max(pool, ice));
           }
         `).replace('#include <opaque_fragment>', `
           float grazing = 1.-abs(dot(normal,normalize(vViewPosition)));
@@ -167,6 +230,7 @@ export function createWeather(scene, fill, sun, { compact = false } = {}) {
   }
 
   function enter(kind, mapRoot, fogLimit = Infinity) {
+    powder.reset();
     const look = conditions[kind];
     prepareSurfaces(mapRoot);
     for (const key of ['sky','horizon','cloud']) sky.material.uniforms[key].value.set(look[key]);
@@ -182,13 +246,15 @@ export function createWeather(scene, fill, sun, { compact = false } = {}) {
   }
   return {
     enter, prepareSurfaces,
-    update(dt, distance) {
+    update(dt, distance, player) {
+      if (player && field.material.uniforms.snow.value) powder.update(dt, player, distance);
+      else powder.reset();
       field.material.uniforms.seconds.value += dt;
       sky.material.uniforms.skyTime.value += dt;
       travel.value = distance;
     },
     dispose() {
-      for (const mesh of [sky, field]) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); }
+      for (const mesh of [sky, field, powder.trail]) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); }
     },
   };
 }

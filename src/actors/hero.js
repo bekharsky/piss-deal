@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createMeshBatch } from '../models/mesh-batch.js';
 import { createSpeedSkates } from '../models/speed-skate.js';
 import { paintFigure } from '../world/painted-material.js';
 
@@ -15,6 +16,28 @@ const LEG_JOINTS = [
 const skateUp = new THREE.Vector3(0, 1, 0);
 const skateRotation = new THREE.Quaternion(), ankleRotation = new THREE.Quaternion();
 const bladePosition = new THREE.Vector3();
+
+function createChristmasCap() {
+  const cap = createMeshBatch('Christmas cap');
+  const trim = '#fff6db';
+  const brim = new THREE.TorusGeometry(.164, .04, 7, 24);
+  cap.geometry(trim, brim.rotateX(Math.PI / 2).scale(1, 1, 1.08));
+  // Offset each ring of the crown so the tip folds back over the pompom.
+  const crown = new THREE.CylinderGeometry(.017, .178, .29, 18, 8);
+  const position = crown.attributes.position;
+  for (let i = 0; i < position.count; i++) {
+    const t = position.getY(i) / .29 + .5;
+    position.setXYZ(i, position.getX(i) - .17 * t * t,
+      .38 * t - .22 * t ** 4, position.getZ(i) * 1.08 - .115 * t * t);
+  }
+  crown.computeVertexNormals();
+  cap.geometry('#ed1734', crown);
+  cap.geometry(trim, new THREE.SphereGeometry(.064, 10, 7).translate(-.18, .155, -.12));
+  const hat = cap.finish({ vertexColors: true, roughness: .95 });
+  hat.position.set(.056, 1.398, .175);
+  hat.rotation.x = .15;
+  return hat;
+}
 
 export function createHero(scene) {
   const original = scene.getObjectByName('BadBadBoy');
@@ -67,7 +90,7 @@ export function createHero(scene) {
   const mesh = new THREE.SkinnedMesh(geometry, original.material);
   mesh.material.defines = { ...mesh.material.defines, PAINTED_CLAY: 1 };
   paintFigure(mesh.material);
-  mesh.add(root);
+  mesh.add(root, createChristmasCap());
   mesh.bind(new THREE.Skeleton(bones));
   mesh.castShadow = true;
   mesh.receiveShadow = true;

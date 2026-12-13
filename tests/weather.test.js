@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { chooseWeather, createWeather } from '../src/world/weather.js';
 
 test('district weather resets precipitation and surface uniforms without replacing map resources', () => {
-  assert.deepEqual([0, .549, .55, .819, .82, .999].map(chooseWeather),
+  assert.deepEqual([0, .249, .25, .319, .32, .999].map(chooseWeather),
     ['clear', 'clear', 'rain', 'rain', 'snow', 'snow']);
   const scene = new THREE.Scene(), map = new THREE.Group();
   const weather = createWeather(scene, new THREE.HemisphereLight(), new THREE.DirectionalLight());
